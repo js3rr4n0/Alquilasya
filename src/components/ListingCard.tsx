@@ -11,7 +11,7 @@ import { useStore } from "../lib/store";
 
 const CARD_FACTS: { key: ConditionKey; label: string }[] = [
   { key: "mascotas", label: "Mascotas" },
-  { key: "amueblado", label: "Amueblado" },
+  { key: "amueblado", label: "Muebles" },
   { key: "invitados", label: "Invitados" },
 ];
 
