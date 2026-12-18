@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { LayoutGrid, Map as MapIcon, SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "@/lib/router";
 import { DurationPicker } from "../components/DurationPicker";
 import { ListingCard } from "../components/ListingCard";
@@ -23,9 +23,20 @@ const ExploreMap = dynamic(() => import("../components/ExploreMap").then((m) => 
 });
 
 const TYPES: PropertyType[] = PROPERTY_TYPES;
+
+/** Primera página armada en el servidor (ver app/explorar/page.tsx). */
+export type ExploreInitial = {
+  /** Consulta exacta a la que corresponde; si la del navegador es otra, se vuelve a pedir. */
+  query: string;
+  results: ListingSummary[];
+  points: MapPoint[];
+  total: number;
+  pages: number;
+  anyPublished: boolean;
+};
 type Sort = "recientes" | "menor" | "mayor";
 
-export function Explore() {
+export function Explore({ initial = null }: { initial?: ExploreInitial | null }) {
   const { duration, setDuration, zone, setZone, favorites } = useStore();
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -58,13 +69,18 @@ export function Explore() {
     setConds((list) => (list.includes(k) ? list.filter((x) => x !== k) : [...list, k]));
 
   // ——— Resultados: los pide al servidor, por páginas ———
-  const [results, setResults] = useState<ListingSummary[]>([]);
-  const [points, setPoints] = useState<MapPoint[]>([]);
-  const [total, setTotal] = useState(0);
+  const [results, setResults] = useState<ListingSummary[]>(initial?.results ?? []);
+  const [points, setPoints] = useState<MapPoint[]>(initial?.points ?? []);
+  const [total, setTotal] = useState(initial?.total ?? 0);
   const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
-  const [status, setStatus] = useState<"cargando" | "listo" | "mas" | "error">("cargando");
-  const [anyPublished, setAnyPublished] = useState(true);
+  const [pages, setPages] = useState(initial?.pages ?? 1);
+  // Estados excluyentes: cargando, error o listo (con o sin resultados).
+  const [status, setStatus] = useState<"cargando" | "listo" | "mas" | "error">(initial ? "listo" : "cargando");
+  const [anyPublished, setAnyPublished] = useState(initial?.anyPublished ?? true);
+  /** «Reintentar» vuelve a pedir la misma búsqueda. */
+  const [attempt, setAttempt] = useState(0);
+  /** La primera búsqueda ya vino del servidor: no se repite si la consulta es la misma. */
+  const served = useRef(initial?.query ?? null);
 
   const query = useMemo(() => {
     const q = new URLSearchParams({ plazo: duration, solo: onlyForDuration ? "1" : "0", orden: sort });
@@ -79,11 +95,20 @@ export function Explore() {
 
   // Primera página y puntos del mapa cada vez que cambia un filtro.
   useEffect(() => {
+    if (served.current === query && attempt === 0) {
+      served.current = null;
+      return;
+    }
+    served.current = null;
     const ctrl = new AbortController();
     setStatus("cargando");
     const t = window.setTimeout(() => {
       fetch(`/api/listings?${query}&mapa=1`, { signal: ctrl.signal })
-        .then((r) => r.json())
+        .then((r) => {
+          // Un 500 también trae JSON (vacío): no es «0 resultados», es un error.
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          return r.json();
+        })
         .then((d: { results: ListingSummary[]; points?: MapPoint[]; total: number; pages: number }) => {
           setResults(d.results ?? []);
           setPoints(d.points ?? []);
@@ -107,15 +132,16 @@ export function Explore() {
       ctrl.abort();
       window.clearTimeout(t);
     };
-  }, [query]);
+  }, [query, attempt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ¿Hay algo publicado en todo el sitio? Cambia el mensaje cuando no hay resultados.
   useEffect(() => {
+    if (initial) return; // ya lo dijo el servidor
     fetch("/api/listings?solo=0&limite=1")
       .then((r) => r.json())
       .then((d: { total?: number }) => setAnyPublished((d.total ?? 0) > 0))
       .catch(() => {});
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- solo al abrir
 
   async function loadMore() {
     setStatus("mas");
@@ -400,7 +426,11 @@ export function Explore() {
         <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-[15px] text-grafito-700" aria-live="polite">
             <span className="font-semibold tabular-nums text-negro">
-              {status === "cargando" ? "Buscando…" : plural(total, "propiedad", "propiedades")}
+              {status === "cargando"
+                ? "Buscando…"
+                : status === "error" && filtered.length === 0
+                  ? "Sin conexión con los resultados"
+                  : plural(total, "propiedad", "propiedades")}
             </span>
             {zone && ` en ${zoneLabel(zone)}`} · precios por{" "}
             <span className="font-medium text-negro">{DURATION[duration].label}</span>
@@ -423,6 +453,9 @@ export function Explore() {
           <div className="rounded-card bg-crema-050 px-6 py-14 text-center ring-1 ring-arena-200">
             <h2 className="head text-[26px]">No pudimos cargar los resultados.</h2>
             <p className="mt-2 text-[16px] text-grafito-600">Revisa tu conexión e intenta de nuevo.</p>
+            <Button variant="primary" className="mt-5" onClick={() => setAttempt((n) => n + 1)}>
+              Reintentar
+            </Button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="grid items-start gap-8 lg:grid-cols-[1.22fr_0.78fr]">
