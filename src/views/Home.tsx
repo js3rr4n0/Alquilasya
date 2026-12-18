@@ -5,11 +5,10 @@ import { Link } from "@/lib/router";
 import { SYMBOL_ARMS } from "../brand/logo-paths";
 import { ConditionsLegend, ConditionsSheet } from "../components/ConditionsSheet";
 import { DurationPicker } from "../components/DurationPicker";
-import { FloorPlan, PlanExplorer } from "../components/FloorPlan";
 import { ListingCard } from "../components/ListingCard";
 import { SearchBar } from "../components/SearchBar";
 import { ButtonLink, Container, Eyebrow, Folio, SectionTitle } from "../components/ui";
-import { DEMO_CONDITIONS, DEMO_PLAN, DEMO_PLAN_SMALL } from "../data/demo";
+import { DEMO_CONDITIONS } from "../data/demo";
 import { GUIDES } from "../data/guides";
 import type { ListingSummary } from "../data/types";
 import { DURATION, DURATIONS, type DurationKey } from "../lib/durations";
@@ -51,8 +50,8 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
                   Todo claro <em className="text-terracota-300">antes</em> de entrar.
                 </h1>
                 <p className="mt-5 max-w-[52ch] text-[17px] leading-relaxed text-piedra-300">
-                  Cada anuncio dice el precio total, el depósito, el plano de la casa y las once
-                  condiciones del alquiler antes de que le escribas a nadie.
+                  Cada anuncio dice el precio total, el depósito, las fotos y las condiciones del
+                  alquiler antes de que le escribas a nadie.
                 </p>
                 <SearchBar className="mt-7 max-w-[660px]" />
               </div>
@@ -77,8 +76,8 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
                 {[
                   ["Precio", "El total, no un «desde»", "Renta y servicios incluidos, y cuánto hace falta el primer día."],
                   ["Comisión", "$0 para quien busca y quien publica", "No cobramos por alquilar ni por publicar."],
-                  ["Duración", "De 1 día a 1 año", "Cada propietario dice qué plazos acepta y a qué precio."],
-                  ["El plano", "Cuarto por cuarto, con fotos", "Metros reales de cada espacio, también de la terraza."],
+                  ["Duración", "1 mes, 6 meses o 1 año", "Cada propietario dice qué plazos acepta y a qué precio."],
+                  ["Contacto", "Directo por WhatsApp", "Sin crear cuenta, con un mensaje ya escrito."],
                 ].map(([k, v, d]) => (
                   <div key={k}>
                     <dt className="text-[14px] font-medium text-terracota-700">{k}</dt>
@@ -104,9 +103,9 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
                   />
                 </svg>
                 <div className="pl-3.5 pt-[24.6%] sm:pl-5">
-                  <p className="text-[14px] font-medium text-terracota-700">Lo que es cierto</p>
+                  <p className="text-[14px] font-medium text-terracota-700">Por escrito</p>
                   <p className="mt-1 text-[15px] font-semibold leading-snug text-negro">
-                    Lo escrito en el anuncio es lo que vale.
+                    Todo lo declarado por el dueño, antes de la visita.
                   </p>
                 </div>
               </div>
@@ -185,8 +184,8 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
                 id="certeza-title"
                 className="serif mt-4 text-balance text-[40px] leading-[1.02] sm:text-[52px]"
               >
-                Arriba, lo que se ve. Abajo,{" "}
-                <em className="text-terracota-700">lo que es cierto.</em>
+                Todo lo declarado por el dueño,{" "}
+                <em className="text-terracota-700">por escrito, antes de la visita.</em>
               </h2>
               <p className="mt-4 max-w-[46ch] text-[16px] leading-relaxed text-grafito-700">
                 Once condiciones que todo anuncio debe responder: mascotas, invitados, muebles,
@@ -205,30 +204,6 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
         </Container>
       </section>
 
-      {/* ——— 04 · EL PLANO INTERACTIVO ——— */}
-      <section
-        aria-labelledby="plano-title"
-        className="border-b border-piedra-250/80 py-20 lg:py-28"
-      >
-        <Container>
-          <SectionTitle
-            index="03"
-            kicker="El plano de la casa"
-            title="Toca un cuarto y míralo."
-            lead="Cada anuncio puede llevar su plano: los espacios con sus medidas y sus fotos, y la vista si hay terraza o balcón. Este es un plano de muestra para que veas cómo funciona."
-          />
-
-          <PlanExplorer
-            floors={[DEMO_PLAN]}
-            context="plano de muestra"
-            initialRoomId={DEMO_PLAN.rooms[11]?.id}
-            className="mt-12"
-          />
-          <p className="mt-4 text-[14px] text-grafito-600">
-            Plano de muestra con fotos ilustrativas. No corresponde a una propiedad en alquiler.
-          </p>
-        </Container>
-      </section>
 
       {/* ——— 05 · CINCO DURACIONES ——— */}
       <section
@@ -237,7 +212,7 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
       >
         <Container>
           <SectionTitle
-            index="04"
+            index="03"
             kicker="Duración del alquiler"
             title="Un día, una semana, un mes, seis meses o un año."
             lead="No todos buscan lo mismo: hay quien necesita una cabaña por el fin de semana y quien busca casa por un año. Cada propietario elige qué plazos acepta y pone el total para cada uno."
@@ -377,7 +352,7 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
         className="border-b border-piedra-250/80 py-20 lg:py-28"
       >
         <Container>
-          <Eyebrow index="06">Cómo funciona</Eyebrow>
+          <Eyebrow index="04">Cómo funciona</Eyebrow>
           <h2 id="pasos-title" className="head mt-3 max-w-[18ch] text-balance text-[32px] sm:text-[42px] lg:text-[48px]">
             Primero el dato, después el contacto.
           </h2>
@@ -391,7 +366,7 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
               },
               {
                 t: "Lee la ficha completa",
-                d: "Plano con fotos de cada espacio, lo que incluye el precio, lo que no, el depósito y las once condiciones.",
+                d: "Las fotos, lo que incluye el precio, lo que no, el depósito y las condiciones, por escrito.",
                 to: "/explorar",
                 cta: "Ver alquileres",
               },
@@ -426,7 +401,7 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
         <Container>
           <div className="grid gap-14 lg:grid-cols-[0.9fr_1.1fr] lg:gap-20">
             <div>
-              <Eyebrow index="07">Dónde buscar</Eyebrow>
+              <Eyebrow index="05">Dónde buscar</Eyebrow>
               <h2 id="zonas-title" className="head mt-3 text-balance text-[32px] sm:text-[40px]">
                 Alquileres en los 14 departamentos.
               </h2>
@@ -459,7 +434,7 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
             </div>
 
             <div>
-              <Eyebrow index="08">Preguntas frecuentes</Eyebrow>
+              <Eyebrow index="06">Preguntas frecuentes</Eyebrow>
               <div className="mt-5 divide-y divide-piedra-250/80 border-y border-piedra-250/80">
                 {FAQ.map((f) => (
                   <details key={f.q} className="group py-1">
@@ -488,17 +463,16 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
         <Container>
           <div className="grid items-center gap-12 rounded-card bg-arena-200 p-6 ring-1 ring-piedra-250 sm:p-10 lg:grid-cols-[1.05fr_0.95fr] lg:p-14">
             <div>
-              <Eyebrow index="09">Para propietarios</Eyebrow>
+              <Eyebrow index="07">Para propietarios</Eyebrow>
               <h2
                 id="publicar-title"
                 className="serif mt-4 text-balance text-[38px] leading-[1.02] sm:text-[50px]"
               >
-                ¿Tienes una casa? <em className="text-terracota-700">Publícala</em> con su plano en
-                quince minutos.
+                ¿Tienes una casa? <em className="text-terracota-700">Publícala</em> en minutos.
               </h2>
               <p className="mt-4 max-w-[48ch] text-[16px] leading-relaxed text-grafito-700">
-                Pones cada cuarto con sus metros, subes tus propias fotos y respondes las once
-                condiciones. Publicar es gratis y tu anuncio sale al instante.
+                Subes tus fotos, respondes las condiciones y pones el precio. Publicar es gratis.
+                Se publica al instante tras un filtro automático y el equipo revisa anuncios de forma aleatoria.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
                 <ButtonLink to="/publicar" variant="primary" size="lg">
@@ -510,15 +484,23 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
               </div>
             </div>
 
-            <div className="rounded-card bg-crema-050 p-4 ring-1 ring-piedra-250 sm:p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-[14px] font-medium text-grafito-600">Plano de muestra</span>
-              </div>
-              <FloorPlan
-                floor={DEMO_PLAN_SMALL}
-                interactive={false}
-                label="Plano de muestra"
-              />
+            <div className="rounded-card bg-crema-050 p-6 ring-1 ring-piedra-250 sm:p-7">
+              <p className="text-[14px] font-medium text-grafito-600">Lo que necesitas</p>
+              <ul className="mt-3 space-y-3 text-[16px]">
+                {[
+                  ["Al menos 4 fotos", "Fachada, sala, cocina, cuartos y baño."],
+                  ["La renta", "Por 1 mes, 6 meses o 1 año."],
+                  ["Las condiciones", "Mascotas, niños, horas de silencio y más, con un toque."],
+                  ["Tu WhatsApp", "Te escriben directo, sin que tu número quede en la página."],
+                ].map(([t, d]) => (
+                  <li key={t} className="flex gap-3">
+                    <span aria-hidden className="mt-0.5 text-exito">✓</span>
+                    <span>
+                      <strong className="font-semibold">{t}.</strong> <span className="text-grafito-700">{d}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </div>
           </div>
         </Container>

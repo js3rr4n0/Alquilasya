@@ -10,16 +10,16 @@ export function GET() {
 
 > ${SITE_DESCRIPTION}
 
-AlquilasYa es un portal de alquiler de viviendas en El Salvador (casas, apartamentos, lofts, cabañas y estudios). Su diferencia es que cada anuncio debe decir, antes del contacto: el precio total por plazo, el depósito, lo que incluye y lo que no, el plano con las medidas de cada espacio y once condiciones del alquiler (muebles, mascotas, invitados, fumar, uso comercial, eventos, niños, horas de silencio, estacionamiento, accesibilidad y subarriendo).
+AlquilasYa es un portal de alquiler de viviendas en El Salvador (casas, apartamentos, lofts, cabañas y estudios). Su diferencia es que cada anuncio debe decir, antes del contacto: el precio total por plazo, el depósito, lo que incluye y lo que no, al menos 4 fotos y las condiciones del alquiler (muebles, mascotas, invitados, fumar, uso comercial, eventos, niños, horas de silencio, estacionamiento, accesibilidad, subarriendo y, en apartamentos, ascensor). Todo lo declarado por el dueño, por escrito, antes de la visita. AlquilasYa no verifica la identidad de los dueños ni garantiza lo declarado en los anuncios. Te recomendamos no pagar depósitos sin visitar la propiedad.
 
 ## Datos clave
 
 - País: El Salvador. Cobertura: 14 departamentos, 44 municipios y 262 distritos.
 - Precio: buscar y publicar es gratis. No hay comisión para quien busca ni para quien alquila.
 - Pagos: AlquilasYa no recibe ni guarda dinero. El pago y el contrato se acuerdan directamente con el propietario.
-- Plazos de alquiler: por día, semana, mes, seis meses o un año, según lo que ofrezca cada propietario.
-- Contacto con el propietario: por el chat privado del sitio, desde una cuenta con el correo confirmado. Para buscar y ver anuncios no hace falta registrarse.
-- Moderación: cada anuncio pasa un filtro automático (lenguaje ofensivo, discriminación, contacto fuera del sitio, señales de estafa) antes de publicarse; lo dudoso lo revisa una persona.
+- Plazos de alquiler: 1 mes, 6 meses o 1 año, según lo que ofrezca cada propietario (algunos anuncios anteriores también por día o semana).
+- Contacto con el propietario: por WhatsApp, sin cuenta, si el propietario activó el botón; o por el chat privado del sitio, desde una cuenta con el correo confirmado. Para buscar y ver anuncios no hace falta registrarse.
+- Moderación: Se publica al instante tras un filtro automático y el equipo revisa anuncios de forma aleatoria. El filtro busca lenguaje ofensivo, discriminación, teléfonos o enlaces en el texto y señales de estafa.
 - Moneda: dólares estadounidenses (USD).
 
 ## Páginas principales

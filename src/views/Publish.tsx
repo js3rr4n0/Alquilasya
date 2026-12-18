@@ -1584,7 +1584,7 @@ export function Publish() {
                 <p className="mt-2 max-w-[56ch] text-[16px] leading-relaxed text-grafito-700">
                   {editing
                     ? "Al guardar, tu anuncio se actualiza con estos datos y conserva su estado."
-                    : "Al publicarlo sale al instante. Un filtro automático revisa que no tenga groserías, datos de contacto en el texto ni señales de estafa; si encuentra algo, queda en revisión y te decimos qué corregir."}
+                    : "Se publica al instante tras un filtro automático y el equipo revisa anuncios de forma aleatoria. Si el filtro encuentra algo (groserías, teléfonos escritos en el texto o señales de estafa), queda en revisión y te decimos qué corregir."}
                 </p>
               </div>
             </div>

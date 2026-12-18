@@ -29,7 +29,7 @@ export default function Image() {
             Todo claro antes de entrar.
           </div>
           <div style={{ fontSize: 32, marginTop: 28, color: "#BDB2A5" }}>
-            Precio total, depósito, plano y condiciones por escrito. Sin comisión.
+            Precio total, depósito y condiciones por escrito. Sin comisión.
           </div>
           <div style={{ fontSize: 34, marginTop: 44, fontWeight: 600 }}>AlquilasYa</div>
         </div>

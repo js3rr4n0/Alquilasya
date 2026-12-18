@@ -21,7 +21,7 @@ export function Footer() {
     <footer className="on-dark dots bg-negro text-crema-100">
       <Container className="pb-10 pt-20 lg:pt-28">
         <p className="serif max-w-[16ch] text-[44px] leading-[0.98] sm:text-[64px] lg:text-[84px]">
-          Arriba, lo que se ve. Abajo, <em className="text-terracota-300">lo que es cierto.</em>
+          Todo lo declarado por el dueño, <em className="text-terracota-300">por escrito, antes de la visita.</em>
         </p>
 
         <div className="mt-20 grid gap-12 border-t border-crema-100/12 pt-10 md:grid-cols-2 lg:grid-cols-[1.2fr_1fr_1fr_1fr]">

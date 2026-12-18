@@ -7,7 +7,7 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://alquilasya
 export const SITE_NAME = "AlquilasYa";
 
 export const SITE_DESCRIPTION =
-  "Alquiler de casas y apartamentos en El Salvador con el precio total, el depósito, el plano y las condiciones por escrito antes de contactar a nadie. Sin comisión. Publicar es gratis.";
+  "Alquiler de casas y apartamentos en El Salvador con el precio total, el depósito, las fotos y las condiciones por escrito antes de contactar a nadie. Sin comisión. Publicar es gratis.";
 
 export const abs = (path: string) => `${SITE_URL}${path.startsWith("/") ? path : `/${path}`}`;
 
@@ -15,7 +15,7 @@ export const abs = (path: string) => `${SITE_URL}${path.startsWith("/") ? path :
 export const FAQ: { q: string; a: string }[] = [
   {
     q: "¿Qué es AlquilasYa?",
-    a: "AlquilasYa es un portal de alquileres de El Salvador. Cada anuncio muestra el precio total, el depósito, el plano de la propiedad y once condiciones por escrito (mascotas, muebles, parqueo, invitados y más) antes de que le escribas al propietario.",
+    a: "AlquilasYa es un portal de alquileres de El Salvador. Cada anuncio muestra el precio total, el depósito, las fotos y las condiciones por escrito (mascotas, muebles, parqueo, invitados y más) antes de que le escribas al propietario. Todo lo declarado por el dueño, por escrito, antes de la visita.",
   },
   {
     q: "¿Cuánto cuesta usar AlquilasYa?",
@@ -23,7 +23,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Cómo publico mi casa o apartamento en alquiler?",
-    a: "Crea una cuenta, llena el formulario guiado (datos, plano y fotos, condiciones, plazos y precios) y marca la ubicación en el mapa. Revisamos cada anuncio antes de mostrarlo al público.",
+    a: "Crea una cuenta, llena el formulario guiado (datos, al menos 4 fotos, condiciones, plazos y precios) y marca la ubicación en el mapa. Se publica al instante tras un filtro automático y el equipo revisa anuncios de forma aleatoria.",
   },
   {
     q: "¿En qué zonas de El Salvador hay alquileres?",
@@ -31,10 +31,14 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Por cuánto tiempo se puede alquilar?",
-    a: "Cada propietario decide qué plazos acepta: por día, por semana, por mes, por seis meses o por un año, y pone el precio de cada uno.",
+    a: "Cada propietario decide qué plazos acepta: 1 mes, 6 meses o 1 año, y pone el precio de cada uno. Algunos anuncios publicados antes también se ofrecen por día o por semana.",
   },
   {
     q: "¿Cómo contacto al propietario?",
-    a: "Desde la ficha del anuncio, con el botón «Escribir al propietario». Necesitas una cuenta con el correo confirmado; la conversación ocurre en el chat privado del sitio y ninguno ve el número del otro. Para buscar y leer anuncios no hace falta registrarse.",
+    a: "Desde la ficha del anuncio. Si el propietario lo activó, el botón «Escribir por WhatsApp» abre WhatsApp con un mensaje ya escrito, sin crear cuenta. También puedes escribirle por el chat privado del sitio, que sí pide una cuenta con el correo confirmado. Para buscar y leer anuncios no hace falta registrarse.",
+  },
+  {
+    q: "¿AlquilasYa verifica a los dueños?",
+    a: "AlquilasYa no verifica la identidad de los dueños ni garantiza lo declarado en los anuncios. Te recomendamos no pagar depósitos sin visitar la propiedad.",
   },
 ];

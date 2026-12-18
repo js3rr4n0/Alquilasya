@@ -37,7 +37,7 @@ const dateEs = (v: string) =>
 const featured = (l: ListingRow) => Boolean(l.featured_until && new Date(l.featured_until) > new Date());
 
 const STATUS: Record<Status, { label: string; tone: "aviso" | "exito" | "error" | "neutral"; hint: string }> = {
-  pendiente: { label: "En revisión", tone: "aviso", hint: "Lo revisamos antes de mostrarlo al público." },
+  pendiente: { label: "En revisión", tone: "aviso", hint: "Está detenido mientras se revisa. Te avisamos por correo." },
   // El motivo concreto (review_reason) se muestra debajo cuando el filtro marcó algo.
   publicada: { label: "Publicado", tone: "exito", hint: "Visible para quien busca." },
   pausada: { label: "Pausado", tone: "neutral", hint: "Oculto. Al reactivarlo vuelve a salir al instante." },
