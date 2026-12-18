@@ -43,7 +43,10 @@ function load(): Persisted {
   const base = defaults();
   try {
     const raw = localStorage.getItem(KEY);
-    return raw ? { ...base, ...(JSON.parse(raw) as Partial<Persisted>) } : base;
+    const saved = raw ? { ...base, ...(JSON.parse(raw) as Partial<Persisted>) } : base;
+    // Quien buscó antes por «1 día» o «1 semana» vuelve a «1 mes» (ya no se ofrecen).
+    if (saved.duration === "dia" || saved.duration === "semana") saved.duration = "mes";
+    return saved;
   } catch {
     return base;
   }

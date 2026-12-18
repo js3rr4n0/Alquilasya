@@ -17,7 +17,7 @@ AlquilasYa es un portal de alquiler de viviendas en El Salvador (casas, apartame
 - País: El Salvador. Cobertura: 14 departamentos, 44 municipios y 262 distritos.
 - Precio: buscar y publicar es gratis. No hay comisión para quien busca ni para quien alquila.
 - Pagos: AlquilasYa no recibe ni guarda dinero. El pago y el contrato se acuerdan directamente con el propietario.
-- Plazos de alquiler: 1 mes, 6 meses o 1 año, según lo que ofrezca cada propietario (algunos anuncios anteriores también por día o semana).
+- Plazos de alquiler: 1 mes, 6 meses o 1 año, según lo que ofrezca cada propietario.
 - Contacto con el propietario: por WhatsApp, sin cuenta, si el propietario activó el botón; o por el chat privado del sitio, desde una cuenta con el correo confirmado. Para buscar y ver anuncios no hace falta registrarse.
 - Moderación: Se publica al instante tras un filtro automático y el equipo revisa anuncios de forma aleatoria. El filtro busca lenguaje ofensivo, discriminación, teléfonos o enlaces en el texto y señales de estafa.
 - Moneda: dólares estadounidenses (USD).

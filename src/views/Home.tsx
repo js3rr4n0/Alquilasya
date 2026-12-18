@@ -11,7 +11,7 @@ import { ButtonLink, Container, Eyebrow, Folio, SectionTitle } from "../componen
 import { DEMO_CONDITIONS } from "../data/demo";
 import { GUIDES } from "../data/guides";
 import type { ListingSummary } from "../data/types";
-import { DURATION, DURATIONS, type DurationKey } from "../lib/durations";
+import { DURATION, DURATIONS, OFFERED_DURATIONS, type DurationKey } from "../lib/durations";
 import { cx } from "../lib/format";
 import { departments } from "../lib/geo";
 import { FAQ } from "../lib/site";
@@ -214,16 +214,16 @@ export function Home({ initial = [] }: { initial?: ListingSummary[] }) {
           <SectionTitle
             index="03"
             kicker="Duración del alquiler"
-            title="Un día, una semana, un mes, seis meses o un año."
-            lead="No todos buscan lo mismo: hay quien necesita una cabaña por el fin de semana y quien busca casa por un año. Cada propietario elige qué plazos acepta y pone el total para cada uno."
+            title="Un mes, seis meses o un año."
+            lead="No todos buscan lo mismo: hay quien se queda unos meses y quien busca casa por un año. Cada propietario elige qué plazos acepta y pone la renta de cada uno."
           />
 
           <div
             role="radiogroup"
             aria-label="Duración del alquiler"
-            className="mt-12 grid overflow-hidden rounded-card bg-crema-050 ring-1 ring-arena-200 md:grid-cols-5"
+            className="mt-12 grid overflow-hidden rounded-card bg-crema-050 ring-1 ring-arena-200 md:grid-cols-3"
           >
-            {DURATIONS.map((d, i) => {
+            {OFFERED_DURATIONS.map((d, i) => {
               const active = duration === d.key;
               return (
                 <button

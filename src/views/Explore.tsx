@@ -11,7 +11,7 @@ import { Button, buttonClass, Container, Folio } from "../components/ui";
 import { CONDITION_FILTERS } from "../data/conditions";
 import { PROPERTY_TYPES } from "../data/property";
 import type { ConditionKey, ListingSummary, MapPoint, PropertyType } from "../data/types";
-import { DURATION, DURATIONS, PRICE_CAPS, type DurationKey } from "../lib/durations";
+import { DURATION, OFFERED_DURATIONS, PRICE_CAPS, type DurationKey } from "../lib/durations";
 import { cx, money, plural } from "../lib/format";
 import { COUNTRY, parseZone, zoneLabel } from "../lib/geo";
 import { useStore } from "../lib/store";
@@ -34,7 +34,9 @@ export function Explore() {
     const z = params.get("zona");
     if (z !== null && z !== zone) setZone(z);
     const p = params.get("plazo") as DurationKey | null;
-    if (p && DURATIONS.some((d) => d.key === p) && p !== duration) setDuration(p);
+    // Enlaces viejos con «1 día» o «1 semana» buscan por «1 mes» (esos plazos ya no se ofrecen).
+    if (p && OFFERED_DURATIONS.some((d) => d.key === p) && p !== duration) setDuration(p);
+    else if ((p === "dia" || p === "semana") && duration !== "mes") setDuration("mes");
   }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [conds, setConds] = useState<ConditionKey[]>([]);

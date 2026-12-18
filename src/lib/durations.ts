@@ -43,6 +43,12 @@ export const DURATIONS: Duration[] = [
   },
 ];
 
+/**
+ * Plazos que se ofrecen hoy (buscador, portada, formulario). «1 día» y «1 semana»
+ * solo siguen en los anuncios viejos que ya los tenían.
+ */
+export const OFFERED_DURATIONS = DURATIONS.filter((d) => ["mes", "seis", "anio"].includes(d.key));
+
 export const DURATION: Record<DurationKey, Duration> = Object.fromEntries(
   DURATIONS.map((d) => [d.key, d]),
 ) as Record<DurationKey, Duration>;

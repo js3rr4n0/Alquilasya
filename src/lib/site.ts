@@ -31,7 +31,7 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "¿Por cuánto tiempo se puede alquilar?",
-    a: "Cada propietario decide qué plazos acepta: 1 mes, 6 meses o 1 año, y pone el precio de cada uno. Algunos anuncios publicados antes también se ofrecen por día o por semana.",
+    a: "Cada propietario decide qué plazos acepta: 1 mes, 6 meses o 1 año, y pone el precio de cada uno.",
   },
   {
     q: "¿Cómo contacto al propietario?",

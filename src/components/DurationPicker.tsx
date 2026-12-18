@@ -1,6 +1,6 @@
 "use client";
 
-import { DURATIONS, type DurationKey } from "../lib/durations";
+import { DURATIONS, OFFERED_DURATIONS, type DurationKey } from "../lib/durations";
 import { Segmented } from "./ui";
 
 export function DurationPicker({
@@ -32,7 +32,11 @@ export function DurationPicker({
       size={size}
       stretch={stretch}
       className={className}
-      options={DURATIONS.map((d) => ({
+      // Solo 1 mes, 6 meses y 1 año; «1 día» y «1 semana» aparecen únicamente en la ficha
+      // de un anuncio viejo que los ofrece (o si alguien llega con ese plazo en el enlace).
+      options={DURATIONS.filter(
+        (d) => OFFERED_DURATIONS.includes(d) || d.key === value || available?.includes(d.key),
+      ).map((d) => ({
         value: d.key,
         label: compact ? d.short : d.label,
         disabled: available ? !available.includes(d.key) : false,
