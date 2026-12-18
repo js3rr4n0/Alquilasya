@@ -2,7 +2,8 @@
 
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { CONDITION_ORDER, CONDITIONS } from "../data/conditions";
+import { CONDITION_ORDER, CONDITIONS, conditionText } from "../data/conditions";
+import type { ConditionKey } from "../data/types";
 import type { Condition } from "../data/types";
 import { cx } from "../lib/format";
 import { StatusMark } from "./ui";
@@ -16,7 +17,9 @@ export function ConditionsSheet({
   className?: string;
   columns?: 1 | 2;
 }) {
-  const ordered = CONDITION_ORDER.map((k) => conditions.find((c) => c.key === k)).filter(
+  // El ascensor (solo apartamentos) va al final.
+  const keys: ConditionKey[] = [...CONDITION_ORDER, "ascensor"];
+  const ordered = keys.map((k) => conditions.find((c) => c.key === k)).filter(
     Boolean,
   ) as Condition[];
   const [pinnedKey, setPinnedKey] = useState<string | null>(null);
@@ -61,7 +64,7 @@ export function ConditionsSheet({
                     open ? "text-crema-100" : "text-negro",
                   )}
                 >
-                  {c.value}
+                  {conditionText(c.value)}
                 </span>
                 {c.detail && (
                   <Plus
@@ -99,7 +102,7 @@ export function ConditionsLegend({ className }: { className?: string }) {
         <StatusMark status="si" /> Sí
       </span>
       <span className="inline-flex items-center gap-2">
-        <StatusMark status="parcial" /> Con condiciones
+        <StatusMark status="parcial" /> En parte
       </span>
       <span className="inline-flex items-center gap-2">
         <StatusMark status="no" /> No

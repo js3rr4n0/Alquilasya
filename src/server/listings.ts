@@ -155,7 +155,7 @@ type Place = { district: string; municipality: string; department: string };
 async function prepare(input: ListingInput, previous: Listing | null) {
   const { contact, plan, districtId, floors: _ignored, ...fields } = input;
   void _ignored;
-  const { floors, photos, cover } = finalizeListing(input, previous);
+  const { floors, photos, cover, prices, conditions } = finalizeListing(input, previous);
   const places = await query<Place>(
     `SELECT d.name AS district, m.name AS municipality, p.name AS department
        FROM districts d
@@ -185,7 +185,8 @@ async function prepare(input: ListingInput, previous: Listing | null) {
     municipality: place.municipality,
     districtId,
     colonia: fields.colonia || undefined,
-    conditions: fields.conditions as Listing["conditions"],
+    conditions,
+    prices,
     floors,
     photos,
     cover,
@@ -211,7 +212,7 @@ async function prepare(input: ListingInput, previous: Listing | null) {
     bedrooms,
     bathrooms,
     area,
-    fields.prices.mes ?? null,
+    prices.mes ?? null,
     fields.deposit,
     contact.name,
     contact.whatsapp,
@@ -222,7 +223,7 @@ async function prepare(input: ListingInput, previous: Listing | null) {
     fields.lng,
   ];
   // Filtro automático sobre todo lo que escribió la persona (no sobre el contacto).
-  const review = reviewListing({ title: fields.title, text: fields, priceMonth: fields.prices.mes ?? null });
+  const review = reviewListing({ title: fields.title, text: fields, priceMonth: prices.mes ?? null });
   const complete = fichaCompleta(data.extra, area);
   return { data, columns, place, title: fields.title, review, complete, showWhatsapp: contact.showWhatsapp };
 }

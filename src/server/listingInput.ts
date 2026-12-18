@@ -2,9 +2,19 @@ import { z } from "zod";
 import { CONDITION_ORDER } from "../data/conditions";
 import { PROPERTY_TYPES } from "../data/property";
 import type { PropertyType } from "../data/types";
-import type { Floor } from "../data/types";
+import { asksCondition, CONDITIONS, isClosedChoice } from "../data/conditions";
+import type { Condition, ConditionKey, Floor } from "../data/types";
 import type { DurationKey } from "../lib/durations";
-import { MAX_PHOTOS, MIN_PHOTOS, normalizeWhatsapp, rentMessage, rentOutOfRange, whatsappMessage } from "../lib/listingRules";
+import {
+  MAX_PHOTOS,
+  MIN_PHOTOS,
+  MONTHLY_DURATIONS,
+  normalizeWhatsapp,
+  RETIRED_DURATIONS,
+  rentMessage,
+  rentOutOfRange,
+  whatsappMessage,
+} from "../lib/listingRules";
 
 /**
  * Validación de lo que llega desde el formulario de publicar. Sin acceso a la base:
@@ -119,13 +129,18 @@ export const listingInput = z.object({
   conditions: z
     .array(
       z.object({
-        key: z.enum(CONDITION_ORDER as [string, ...string[]]),
+        key: z.enum([...CONDITION_ORDER, "ascensor"] as unknown as [ConditionKey, ...ConditionKey[]]),
         status: z.enum(["si", "parcial", "no"]),
         value: text(60).min(1),
         detail: text(300).optional(),
       }),
     )
-    .length(CONDITION_ORDER.length, "Responde las once condiciones"),
+    .max(CONDITION_ORDER.length + 1)
+    .refine((list) => new Set(list.map((c) => c.key)).size === list.length, "Hay una condición repetida")
+    .refine(
+      (list) => CONDITION_ORDER.every((k) => list.some((c) => c.key === k)),
+      "Responde todas las condiciones",
+    ),
   rules: z.array(text(200).min(1)).max(20),
   // El plano ya no se crea ni se modifica: el servidor ignora lo que llegue y
   // conserva el del anuncio guardado (si lo tenía). Se acepta para no romper envíos viejos.
@@ -160,6 +175,7 @@ export type Previous = {
   floors?: Floor[];
   cover?: string;
   prices?: Partial<Record<DurationKey, number>>;
+  conditions?: Condition[];
 };
 
 /**
@@ -168,6 +184,10 @@ export type Previous = {
  * - El plano: nunca se crea ni se cambia. Un anuncio que ya lo tenía lo conserva tal cual.
  * - Las fotos: mínimo 4 en anuncios sin plano. Los que ya tenían plano llevan sus fotos
  *   dentro de cada espacio y no se les exige.
+ * - Plazos «1 día» y «1 semana»: nadie los puede agregar. Un anuncio que ya los tenía
+ *   los conserva tal cual (con su precio guardado) aunque edite lo demás.
+ * - Condiciones: solo opciones cerradas. Una respuesta vieja que no cambia se respeta.
+ *   «Ascensor» solo existe en apartamentos.
  */
 export function finalizeListing(input: ListingInput, previous: Previous | null) {
   const floors: Floor[] = previous?.floors && hasPlan(previous.floors) ? previous.floors : [];
@@ -180,5 +200,38 @@ export function finalizeListing(input: ListingInput, previous: Previous | null) 
   }
   // La portada es la primera foto; sin galería (anuncios viejos), la que ya tenía.
   const cover = photos[0] ?? (input.cover || previous?.cover || "");
-  return { floors, photos, cover };
+  return { floors, photos, cover, prices: finalPrices(input, previous), conditions: finalConditions(input, previous) };
+}
+
+export const retiredMessage =
+  "Los plazos de 1 día y 1 semana ya no están disponibles. Ofrece 1 mes, 6 meses o 1 año.";
+
+function finalPrices(input: ListingInput, previous: Previous | null) {
+  const prices: Partial<Record<DurationKey, number>> = {};
+  for (const k of MONTHLY_DURATIONS) if (input.prices[k] !== undefined) prices[k] = input.prices[k];
+  for (const k of RETIRED_DURATIONS) {
+    const kept = previous?.prices?.[k];
+    if (typeof kept === "number") prices[k] = kept; // se conserva tal cual
+    else if (input.prices[k] !== undefined) throw new InputError(retiredMessage);
+  }
+  if (!Object.keys(prices).length) throw new InputError("Indica al menos un precio: 1 mes, 6 meses o 1 año.");
+  return prices;
+}
+
+function finalConditions(input: ListingInput, previous: Previous | null): Condition[] {
+  const out: Condition[] = [];
+  for (const c of input.conditions) {
+    if (!asksCondition(c.key, input.type)) continue; // p. ej. ascensor en una casa
+    const old = previous?.conditions?.find((p) => p.key === c.key);
+    const unchanged = old && old.status === c.status && old.value === c.value;
+    if (!unchanged && !isClosedChoice(c.key, c.status, c.value)) {
+      throw new InputError(`Elige una de las opciones para «${CONDITIONS[c.key].label}».`);
+    }
+    out.push({ ...c, detail: unchanged ? c.detail : undefined } as Condition);
+  }
+  const editedWithoutLift = previous && !previous.conditions?.some((c) => c.key === "ascensor");
+  if (input.type === "Apartamento" && !out.some((c) => c.key === "ascensor") && !editedWithoutLift) {
+    throw new InputError("Responde si el edificio tiene ascensor.");
+  }
+  return out;
 }

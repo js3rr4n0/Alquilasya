@@ -52,7 +52,9 @@ export type ConditionKey =
   | "silencio"
   | "estacionamiento"
   | "accesibilidad"
-  | "subarriendo";
+  | "subarriendo"
+  /** Solo se pregunta en apartamentos. */
+  | "ascensor";
 
 export type ConditionStatus = "si" | "parcial" | "no";
 

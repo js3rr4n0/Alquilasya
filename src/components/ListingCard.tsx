@@ -2,6 +2,7 @@
 
 import { Heart } from "lucide-react";
 import { Link } from "@/lib/router";
+import { conditionText } from "../data/conditions";
 import type { ConditionKey, Listing, ListingSummary } from "../data/types";
 import { DURATION, priceSuffix, type DurationKey } from "../lib/durations";
 import { cx, m2, money } from "../lib/format";
@@ -181,8 +182,8 @@ export function ListingCard({
             return (
               <div key={f.key} className="flex items-baseline justify-between gap-3">
                 <dt className="shrink-0 text-grafito-600">{f.label}</dt>
-                <dd className="truncate text-right font-medium text-negro" title={c.value}>
-                  {c.value}
+                <dd className="truncate text-right font-medium text-negro" title={conditionText(c.value)}>
+                  {conditionText(c.value)}
                 </dd>
               </div>
             );

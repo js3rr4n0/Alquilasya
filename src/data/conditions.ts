@@ -76,7 +76,99 @@ export const CONDITIONS: Record<ConditionKey, ConditionMeta> = {
     options: { si: "Sí", parcial: "Con permiso", no: "No" },
     defaults: { si: "Sí", parcial: "Con permiso", no: "No" },
   },
+  ascensor: {
+    label: "Ascensor",
+    question: "¿El edificio tiene ascensor?",
+    options: { si: "Sí", parcial: "Sí", no: "No" },
+    defaults: { si: "Sí", parcial: "Sí", no: "No" },
+  },
 };
+
+/** Una respuesta cerrada: lo que se ve en la ficha (value) y su marca (status). */
+export type ConditionChoice = { status: ConditionStatus; value: string };
+
+/**
+ * Opciones cerradas para anuncios nuevos o editados. Ya no hay «(*Con condiciones)»
+ * con texto libre. Las «Horas de silencio» se responden con un horario o «No aplica».
+ */
+export const CONDITION_CHOICES: Record<ConditionKey, ConditionChoice[]> = {
+  amueblado: [
+    { status: "si", value: "Amueblado" },
+    { status: "parcial", value: "Semiamueblado" },
+    { status: "no", value: "Sin amueblar" },
+  ],
+  mascotas: [
+    { status: "no", value: "No" },
+    { status: "parcial", value: "Solo gatos" },
+    { status: "parcial", value: "Perros pequeños" },
+    { status: "si", value: "Sí" },
+  ],
+  invitados: [
+    { status: "si", value: "Sí" },
+    { status: "parcial", value: "Con límite" },
+    { status: "no", value: "No" },
+  ],
+  fumar: [
+    { status: "si", value: "Sí" },
+    { status: "parcial", value: "Solo exteriores" },
+    { status: "no", value: "No" },
+  ],
+  negocio: [
+    { status: "si", value: "Sí, con clientes" },
+    { status: "parcial", value: "Oficina en casa" },
+    { status: "no", value: "Solo vivienda" },
+  ],
+  eventos: [
+    { status: "si", value: "Sí" },
+    { status: "parcial", value: "Reuniones pequeñas" },
+    { status: "no", value: "No" },
+  ],
+  ninos: [
+    { status: "si", value: "Sí" },
+    { status: "no", value: "No" },
+  ],
+  // El horario se escribe aparte (ver QUIET_HOURS); «No aplica» si no hay.
+  silencio: [{ status: "si", value: "No aplica" }],
+  estacionamiento: [
+    { status: "si", value: "Sí" },
+    { status: "parcial", value: "En la calle" },
+    { status: "no", value: "No" },
+  ],
+  accesibilidad: [
+    { status: "si", value: "Sin escalones" },
+    { status: "parcial", value: "En parte" },
+    { status: "no", value: "Con escaleras" },
+  ],
+  subarriendo: [
+    { status: "si", value: "Sí" },
+    { status: "parcial", value: "Con permiso" },
+    { status: "no", value: "No" },
+  ],
+  ascensor: [
+    { status: "si", value: "Sí" },
+    { status: "no", value: "No" },
+  ],
+};
+
+/** Horario de silencio: «22:00 a 07:00». */
+export const QUIET_HOURS = /^([01]\d|2[0-3]):[0-5]\d a ([01]\d|2[0-3]):[0-5]\d$/;
+
+/** ¿Esta respuesta es una de las opciones cerradas? */
+export function isClosedChoice(key: ConditionKey, status: ConditionStatus, value: string) {
+  if (key === "silencio" && status === "parcial" && QUIET_HOURS.test(value)) return true;
+  return CONDITION_CHOICES[key].some((c) => c.status === status && c.value === value);
+}
+
+/** ¿Se pregunta esta condición para este tipo de inmueble? */
+export const asksCondition = (key: ConditionKey, type: string) => key !== "ascensor" || type === "Apartamento";
+
+/**
+ * Texto que se muestra de una condición. Las viejas con «Con condiciones» se ven de
+ * forma neutra, sin presentarlas como algo raro.
+ */
+export function conditionText(value: string) {
+  return /^con condiciones$/i.test(value.trim()) ? "Consultar con el dueño" : value;
+}
 
 export const CONDITION_ORDER: ConditionKey[] = [
   "amueblado",

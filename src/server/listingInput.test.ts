@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { fichaCompleta, fichaFaltantes } from "../lib/fichaCompleta";
 import { normalizeWhatsapp, pricePerM2, unusualPricePerM2 } from "../lib/listingRules";
 import { legacyFloors, newListing, photos } from "./__fixtures__/listing";
-import { finalizeListing, listingInput } from "./listingInput";
+import { finalizeListing, listingInput, retiredMessage } from "./listingInput";
 
 const errors = (r: ReturnType<typeof listingInput.safeParse>) =>
   r.success ? [] : r.error.issues.map((i) => i.message);
@@ -138,5 +138,94 @@ describe("3 · WhatsApp de El Salvador", () => {
 
   it("el botón viene apagado si no se pide", () => {
     assert.equal(listingInput.parse(newListing()).contact.showWhatsapp, false);
+  });
+});
+
+describe("4 · plazos y condiciones", () => {
+  const parse = (over: Record<string, unknown> = {}) => listingInput.parse(newListing(over));
+  const cond = (key: string, status: string, value: string) =>
+    newListing().conditions.map((c) => (c.key === key ? { key, status, value } : c));
+
+  it("un anuncio nuevo no puede ofrecer 1 día ni 1 semana", () => {
+    assert.throws(() => finalizeListing(parse({ prices: { mes: 400, dia: 30 } }), null), new RegExp(retiredMessage));
+    assert.throws(() => finalizeListing(parse({ prices: { semana: 150 } }), null), /ya no están disponibles/);
+  });
+
+  it("plazos permitidos para nuevos: 1 mes, 6 meses y 1 año", () => {
+    const out = finalizeListing(parse({ prices: { mes: 400, seis: 380, anio: 350 } }), null);
+    assert.deepEqual(out.prices, { mes: 400, seis: 380, anio: 350 });
+  });
+
+  it("anuncio viejo con «1 día» y plano: al editarse conserva ambos", () => {
+    const previous = {
+      floors: legacyFloors,
+      prices: { dia: 35, mes: 500 },
+      conditions: newListing().conditions as never,
+    };
+    // El formulario reenvía el plazo viejo; aunque llegue con otro precio, se conserva el guardado.
+    const out = finalizeListing(parse({ photos: [], prices: { dia: 99, mes: 520 } }), previous);
+    assert.deepEqual(out.floors, legacyFloors);
+    assert.equal(out.prices.dia, 35);
+    assert.equal(out.prices.mes, 520);
+  });
+
+  it("anuncio viejo con «1 semana»: si el formulario no lo reenvía, igual se conserva", () => {
+    const out = finalizeListing(parse({ photos: photos(4), prices: { mes: 450 } }), { prices: { semana: 120, mes: 450 } });
+    assert.equal(out.prices.semana, 120);
+  });
+
+  it("un anuncio viejo no puede agregar un plazo corto que no tenía", () => {
+    assert.throws(() => finalizeListing(parse({ prices: { mes: 450, dia: 30 } }), { prices: { mes: 450 } }), /ya no están disponibles/);
+  });
+
+  it("condiciones: solo opciones cerradas (mascotas: Solo gatos sí; texto libre no)", () => {
+    assert.doesNotThrow(() => finalizeListing(parse({ conditions: cond("mascotas", "parcial", "Solo gatos") }), null));
+    assert.throws(
+      () => finalizeListing(parse({ conditions: cond("mascotas", "parcial", "Con condiciones") }), null),
+      /Elige una de las opciones para «Mascotas»/,
+    );
+  });
+
+  it("niños solo Sí o No", () => {
+    assert.throws(() => finalizeListing(parse({ conditions: cond("ninos", "parcial", "Con supervisión") }), null));
+    assert.doesNotThrow(() => finalizeListing(parse({ conditions: cond("ninos", "no", "No") }), null));
+  });
+
+  it("horas de silencio: un horario o «No aplica»", () => {
+    assert.doesNotThrow(() => finalizeListing(parse({ conditions: cond("silencio", "parcial", "22:00 a 07:00") }), null));
+    assert.doesNotThrow(() => finalizeListing(parse({ conditions: cond("silencio", "si", "No aplica") }), null));
+    assert.throws(() => finalizeListing(parse({ conditions: cond("silencio", "si", "Sí") }), null));
+    assert.throws(() => finalizeListing(parse({ conditions: cond("silencio", "parcial", "de noche") }), null));
+  });
+
+  it("una condición vieja con texto libre se conserva si no se toca", () => {
+    const old = cond("mascotas", "parcial", "Con condiciones");
+    const out = finalizeListing(parse({ conditions: old }), { conditions: old as never });
+    assert.equal(out.conditions.find((c) => c.key === "mascotas")?.value, "Con condiciones");
+  });
+
+  it("ascensor: obligatorio en apartamentos nuevos y se descarta en casas", () => {
+    assert.throws(() => finalizeListing(parse({ type: "Apartamento" }), null), /ascensor/);
+    const withLift = [...newListing().conditions, { key: "ascensor", status: "si", value: "Sí" }];
+    assert.doesNotThrow(() => finalizeListing(parse({ type: "Apartamento", conditions: withLift }), null));
+    const house = finalizeListing(parse({ type: "Casa", conditions: withLift }), null);
+    assert.equal(house.conditions.some((c) => c.key === "ascensor"), false);
+  });
+
+  it("información extra opcional: acepta todo vacío o completo, y valida la cuota", () => {
+    assert.ok(listingInput.safeParse(newListing({ extra: {} })).success);
+    assert.ok(
+      listingInput.safeParse(
+        newListing({
+          extra: {
+            requisitos: { solvenciaPnc: true, antecedentes: true, constanciaSalarial: false, fiador: false },
+            cuota: { tipo: "aparte", monto: 20 },
+            cisterna: true,
+            parqueos: 2,
+          },
+        }),
+      ).success,
+    );
+    assert.equal(listingInput.safeParse(newListing({ extra: { cuota: { tipo: "aparte", monto: 0 } } })).success, false);
   });
 });

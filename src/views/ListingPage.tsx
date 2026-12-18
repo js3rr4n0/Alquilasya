@@ -9,6 +9,7 @@ import { ContactDialog } from "../components/ContactDialog";
 import { HostFacts } from "../components/HostFacts";
 import { PhotoViewer } from "../components/PhotoViewer";
 import { WhatsAppButton } from "../components/WhatsAppButton";
+import { REQUISITOS } from "../lib/fichaCompleta";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { ReportButton } from "../components/ReportDialog";
 import { ShareButton } from "../components/ShareButton";
@@ -183,6 +184,22 @@ export function ListingPage({ initial }: { initial?: Listing }) {
 
   /** Botón de WhatsApp: activo por el dueño, solo en anuncios publicados y no en el propio. */
   const canWhatsapp = Boolean(listing.whatsapp && listing.status === "publicada" && !listing.isNew);
+
+  /** Información extra declarada por el dueño (solo lo que respondió). */
+  const extraFacts: [string, string][] = [];
+  const ex = listing.extra;
+  for (const r of REQUISITOS) {
+    const v = ex?.requisitos?.[r.key];
+    if (typeof v === "boolean") extraFacts.push([`Pide ${r.label.toLowerCase()}`, v ? "Sí" : "No"]);
+  }
+  if (ex?.cuota) {
+    extraFacts.push([
+      "Cuota de vigilancia o mantenimiento",
+      ex.cuota.tipo === "incluida" ? "Incluida en la renta" : ex.cuota.tipo === "no_hay" ? "No hay" : `${money(ex.cuota.monto)} al mes, aparte`,
+    ]);
+  }
+  if (typeof ex?.cisterna === "boolean") extraFacts.push(["Cisterna", ex.cisterna ? "Sí" : "No"]);
+  if (typeof ex?.parqueos === "number") extraFacts.push(["Parqueos", ex.parqueos === 0 ? "Ninguno" : String(ex.parqueos)]);
 
   const ask = () => {
     send("contacto_abierto", { props: { anuncio: listing!.id } });
@@ -402,7 +419,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
             >
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <Eyebrow index={nextSec()}>Las once condiciones · Toca una para ver el detalle</Eyebrow>
+                  <Eyebrow index={nextSec()}>Las condiciones · Toca una para ver el detalle</Eyebrow>
                   <h2 id="condiciones-h" className="head mt-2 text-[28px] sm:text-[34px]">
                     Lo que sí y lo que no.
                   </h2>
@@ -411,6 +428,23 @@ export function ListingPage({ initial }: { initial?: Listing }) {
               </div>
               <ConditionsSheet conditions={listing.conditions} className="mt-5" />
             </section>
+
+            {extraFacts.length > 0 && (
+              <section aria-labelledby="extra-h" className="border-t border-piedra-250/80 pt-10">
+                <Eyebrow index={nextSec()}>Información extra</Eyebrow>
+                <h2 id="extra-h" className="head mt-2 text-[28px] sm:text-[34px]">
+                  Requisitos y detalles de la casa.
+                </h2>
+                <dl className="mt-5 grid gap-2 sm:grid-cols-2">
+                  {extraFacts.map(([label, value]) => (
+                    <div key={label} className="flex items-baseline justify-between gap-3 rounded-ctl bg-crema-100 px-3.5 py-3 ring-1 ring-piedra-250/80">
+                      <dt className="text-[15px] text-grafito-700">{label}</dt>
+                      <dd className="text-right text-[15px] font-semibold">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+            )}
 
             {/* House rules & what's included */}
             <section

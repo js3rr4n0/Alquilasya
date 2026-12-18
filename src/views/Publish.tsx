@@ -7,14 +7,24 @@ import { toast } from "sonner";
 import { Link, useNavigate, useSearchParams } from "@/lib/router";
 import { ConditionsSheet } from "../components/ConditionsSheet";
 import { PlanExplorer } from "../components/FloorPlan";
-import { Button, buttonClass, Container, Eyebrow, Folio, Segmented } from "../components/ui";
+import { Button, buttonClass, Container, Eyebrow, Folio } from "../components/ui";
 import { fieldClass } from "../components/WaitlistForm";
-import { CONDITION_ORDER, CONDITIONS } from "../data/conditions";
+import {
+  asksCondition,
+  CONDITION_CHOICES,
+  CONDITION_ORDER,
+  CONDITIONS,
+  conditionText,
+  QUIET_HOURS,
+} from "../data/conditions";
+import { fichaFaltantes, REQUISITOS } from "../lib/fichaCompleta";
 import type {
   Condition,
   ConditionStatus,
+  ConditionKey,
   Floor,
   Included,
+  ListingExtra,
   Listing,
   ListingReview,
   PropertyType,
@@ -26,6 +36,7 @@ import {
   MIN_PHOTOS,
   MONTHLY_DURATIONS,
   normalizeWhatsapp,
+  RETIRED_DURATIONS,
   PRICE_PER_M2_WARNING,
   pricePerM2,
   RENT_MAX,
@@ -74,9 +85,15 @@ const DESCRIPTION_TOPICS: [string, string][] = [
   ["Contrato y requisitos", "Contrato y requisitos: "],
 ];
 
-/** Las once condiciones empiezan sin responder (value vacío = sin responder). */
+/** Las condiciones empiezan sin responder (value vacío = sin responder). El ascensor solo se pregunta en apartamentos. */
+const ALL_CONDITIONS: ConditionKey[] = [...CONDITION_ORDER, "ascensor"];
 function starterConditions(): Condition[] {
-  return CONDITION_ORDER.map((key) => ({ key, status: "no" as ConditionStatus, value: "" }));
+  return ALL_CONDITIONS.map((key) => ({ key, status: "no" as ConditionStatus, value: "" }));
+}
+
+/** Completa una lista guardada con las condiciones que le falten (sin responder). */
+function withAllConditions(list: Condition[]): Condition[] {
+  return ALL_CONDITIONS.map((key) => list.find((c) => c.key === key) ?? { key, status: "no" as ConditionStatus, value: "" });
 }
 
 const DRAFT_KEY = "alquilasya.borrador.v1";
@@ -143,6 +160,10 @@ export function Publish() {
   const [floors, setFloors] = useState<Floor[]>([]);
   const [conditions, setConditions] = useState<Condition[]>(starterConditions);
   const [rules, setRules] = useState<string[]>([]);
+  /** Información extra opcional (cuenta para la insignia «Ficha completa»). */
+  const [extra, setExtra] = useState<ListingExtra>({});
+  /** «1 día» / «1 semana» de un anuncio viejo: se conservan tal cual, no se editan. */
+  const [legacyShort, setLegacyShort] = useState<Partial<Record<DurationKey, number>>>({});
   const [newRule, setNewRule] = useState("");
   const [prices, setPrices] = useState<Partial<Record<DurationKey, number>>>({ mes: 0 });
   const [deposit, setDeposit] = useState(0);
@@ -158,7 +179,7 @@ export function Publish() {
   /* ——— Borrador: nunca se pierde lo que ya se escribió (se guarda en este navegador) ——— */
   const draft = {
     title, type, department, districtId, colonia, point, photos, description, bedroomsText, bathroomsText,
-    contactName, contactWhatsapp, contactEmail, showWhatsapp, conditions, rules, prices, deposit, includes, availableFrom,
+    contactName, contactWhatsapp, contactEmail, showWhatsapp, conditions, extra, rules, prices, deposit, includes, availableFrom,
     areaText,
   };
   useEffect(() => {
@@ -183,9 +204,11 @@ export function Publish() {
       if (d.contactWhatsapp) setContactWhatsapp(d.contactWhatsapp);
       if (d.contactEmail) setContactEmail(d.contactEmail);
       if (typeof d.showWhatsapp === "boolean") setShowWhatsapp(d.showWhatsapp);
-      if (d.conditions?.length) setConditions(d.conditions);
+      if (d.conditions?.length) setConditions(withAllConditions(d.conditions));
+      if (d.extra) setExtra(d.extra);
       if (d.rules) setRules(d.rules);
-      if (d.prices) setPrices(d.prices);
+      // Los plazos cortos ya no se ofrecen: un borrador viejo que los tenga, los pierde.
+      if (d.prices) setPrices(Object.fromEntries(Object.entries(d.prices).filter(([k]) => MONTHLY_DURATIONS.includes(k as DurationKey))));
       if (d.deposit !== undefined) setDeposit(d.deposit);
       if (d.includes) setIncludes(d.includes);
       if (d.availableFrom && d.availableFrom >= isoDay(new Date())) setAvailableFrom(d.availableFrom);
@@ -254,9 +277,11 @@ export function Publish() {
           setBathroomsText(String(l.bathrooms));
           setDescription(l.description);
           setFloors(l.floors);
-          setConditions(l.conditions);
+          setConditions(withAllConditions(l.conditions));
+          setExtra(l.extra ?? {});
           setRules(l.rules);
-          setPrices(l.prices);
+          setPrices(Object.fromEntries(Object.entries(l.prices).filter(([k]) => MONTHLY_DURATIONS.includes(k as DurationKey))));
+          setLegacyShort(Object.fromEntries(Object.entries(l.prices).filter(([k]) => RETIRED_DURATIONS.includes(k as DurationKey))));
           setDeposit(l.deposit);
           setIncludes(l.includes);
           if (l.availableFrom) setAvailableFrom(l.availableFrom);
@@ -290,15 +315,15 @@ export function Publish() {
   const area = areaText.trim() && Number.isFinite(areaNumber) && areaNumber > 0 ? areaNumber : null;
   const unusualPrice = unusualPricePerM2(prices, area);
 
-  function updateCondition(key: Condition["key"], patch: Partial<Condition>) {
-    setConditions((list) =>
-      list.map((c) => {
-        if (c.key !== key) return c;
-        const next = { ...c, ...patch };
-        if (patch.status && !patch.value) next.value = CONDITIONS[key].defaults[patch.status];
-        return next;
-      }),
-    );
+  function answer(key: ConditionKey, status: ConditionStatus, value: string) {
+    setConditions((list) => list.map((c) => (c.key === key ? { key, status, value, detail: undefined } : c)));
+  }
+
+  /** Condiciones que se preguntan para este tipo de inmueble. */
+  const askedConditions = conditions.filter((c) => asksCondition(c.key, type));
+  const fichaMissing = fichaFaltantes(extra, area);
+  function setRequisito(key: (typeof REQUISITOS)[number]["key"], value: boolean) {
+    setExtra((e) => ({ ...e, requisitos: { ...e.requisitos, [key]: value } }));
   }
 
   function toggleDuration(k: DurationKey, enabled: boolean) {
@@ -352,10 +377,14 @@ export function Publish() {
     }
     if (k === "plano" && uploading > 0) list.push("Espera a que terminen de subirse las fotos.");
     if (k === "condiciones") {
-      const pending = conditions.filter((c) => !c.value.trim()).length;
-      if (pending) list.push(`Responde las condiciones que faltan (${pending} de ${conditions.length}).`);
+      const pending = askedConditions.filter((c) => !c.value.trim()).length;
+      if (pending) list.push(`Responde las condiciones que faltan (${pending} de ${askedConditions.length}).`);
+      const silence = conditions.find((c) => c.key === "silencio");
+      if (silence?.status === "parcial" && !QUIET_HOURS.test(silence.value))
+        list.push("Escribe el horario de silencio completo (ej.: 22:00 a 07:00) o elige «No aplica».");
+      if (extra.cuota?.tipo === "aparte" && !(extra.cuota.monto > 0)) list.push("Escribe el monto de la cuota, o elige otra opción.");
+      if (areaText.trim() && area === null) list.push("Revisa el área: escribe solo el número de m², o déjala vacía.");
     }
-    if (k === "datos" && areaText.trim() && area === null) list.push("Revisa el área: escribe solo el número de m², o déjala vacía.");
     if (k === "precios") {
       const offered = Object.values(prices);
       if (offered.length === 0) list.push("Activa al menos un plazo con su precio.");
@@ -461,11 +490,15 @@ export function Publish() {
       // El resumen corto lo arma el servidor con la descripción.
       summary: "",
       description: description.trim(),
-      prices,
+      // Los plazos cortos de un anuncio viejo se reenvían tal cual (el servidor conserva los guardados).
+      prices: { ...prices, ...legacyShort },
       deposit,
       area,
+      extra,
       includes: includes.filter((i) => i.label.trim()),
-      conditions: conditions.map((c) => ({ ...c, detail: c.detail?.trim() || undefined })),
+      conditions: askedConditions
+        .filter((c) => c.value.trim())
+        .map((c) => ({ ...c, detail: c.detail?.trim() || undefined })),
       rules,
       // El plano no se envía: el servidor conserva el que ya tenía el anuncio (si tenía).
       availableFrom,
@@ -942,24 +975,9 @@ export function Publish() {
                   </select>
                 </label>
               </div>
-              <label className="block" data-campo="area">
-                <span className="text-[14px] font-medium text-grafito-700">Área en m² (opcional)</span>
-                <span className="mt-0.5 block text-[14px] text-grafito-600">
-                  Escríbela solo si la sabes. Si no, déjala vacía y la ficha no la mostrará.
-                </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={areaText}
-                  maxLength={8}
-                  placeholder="Ej.: 85"
-                  onChange={(e) => {
-                    setAreaText(e.target.value.replace(/[^0-9.,]/g, ""));
-                    setPriceConfirmed(false);
-                  }}
-                  className={fieldClass}
-                />
-              </label>
+              <p className="text-[14px] text-grafito-600">
+                El área (si la sabes) va en «Información extra», en el paso 3.
+              </p>
             </div>
           </div>
         )}
@@ -1052,67 +1070,95 @@ export function Publish() {
           </div>
         )}
 
-        {/* ——— STEP 3: THE 11 CONDITIONS + HOUSE RULES ——— */}
+        {/* ——— PASO 3: CONDICIONES, REGLAS E INFORMACIÓN EXTRA ——— */}
         {step === "condiciones" && (
           <div className="space-y-12">
             <div>
-              <Eyebrow index="03">Las once condiciones</Eyebrow>
+              <Eyebrow index="03">Las condiciones</Eyebrow>
               <h2 className="head mt-2 text-[32px]">Dilo todo desde el principio.</h2>
               <p className="mt-2 text-[15px] text-grafito-700">
                 Toca una opción en cada una. Respondidas:{" "}
                 <strong className="font-semibold tabular-nums text-negro">
-                  {conditions.filter((c) => c.value.trim()).length} de {conditions.length}
+                  {askedConditions.filter((c) => c.value.trim()).length} de {askedConditions.length}
                 </strong>
               </p>
 
               <div className="mt-6 grid gap-4 md:grid-cols-2">
-                {CONDITION_ORDER.map((key) => {
+                {askedConditions.map((current) => {
+                  const key = current.key;
                   const meta = CONDITIONS[key];
-                  const current = conditions.find((c) => c.key === key)!;
+                  const choices = CONDITION_CHOICES[key];
+                  const isChoice = (st: ConditionStatus, v: string) => current.status === st && current.value === v;
+                  // Respuesta de un anuncio viejo que no es una de las opciones: se muestra y se conserva si no la cambia.
+                  const legacyValue =
+                    current.value.trim() &&
+                    !choices.some((c) => isChoice(c.status, c.value)) &&
+                    !(key === "silencio" && current.status === "parcial")
+                      ? current.value
+                      : null;
+                  const quiet = key === "silencio" && current.status === "parcial" ? current.value.split(" a ") : null;
                   return (
                     <div key={key} data-campo={`condicion-${key}`} className="min-w-0 rounded-card bg-crema-050 p-5 ring-1 ring-arena-200">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <span className="text-[14px] font-medium text-terracota-700">{meta.label}</span>
-                          <p className="mt-0.5 text-[15px] font-semibold">{meta.question}</p>
+                      <span className="text-[14px] font-medium text-terracota-700">{meta.label}</span>
+                      <p className="mt-0.5 text-[15px] font-semibold">{meta.question}</p>
+                      <div role="radiogroup" aria-label={meta.question} className="mt-3 flex flex-wrap gap-2">
+                        {key === "silencio" && (
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={Boolean(quiet)}
+                            onClick={() => answer("silencio", "parcial", "22:00 a 07:00")}
+                            className={cx(
+                              "min-h-10 rounded-ctl px-3 text-[15px] font-medium ring-1 transition",
+                              quiet ? "bg-negro text-crema-100 ring-negro" : "bg-crema-100 text-negro ring-piedra-250 hover:ring-negro",
+                            )}
+                          >
+                            Tiene horario
+                          </button>
+                        )}
+                        {choices.map((c) => (
+                          <button
+                            key={`${c.status}-${c.value}`}
+                            type="button"
+                            role="radio"
+                            aria-checked={isChoice(c.status, c.value)}
+                            onClick={() => answer(key, c.status, c.value)}
+                            className={cx(
+                              "min-h-10 rounded-ctl px-3 text-[15px] font-medium ring-1 transition",
+                              isChoice(c.status, c.value)
+                                ? "bg-negro text-crema-100 ring-negro"
+                                : "bg-crema-100 text-negro ring-piedra-250 hover:ring-negro",
+                            )}
+                          >
+                            {c.value}
+                          </button>
+                        ))}
+                      </div>
+                      {quiet && (
+                        <div className="mt-3 flex flex-wrap items-center gap-2 text-[15px]">
+                          <label className="sr-only" htmlFor="silencio-desde">Desde</label>
+                          <input
+                            id="silencio-desde"
+                            type="time"
+                            value={quiet[0] ?? ""}
+                            onChange={(e) => answer("silencio", "parcial", `${e.target.value} a ${quiet[1] ?? ""}`)}
+                            className="h-10 rounded-ctl bg-crema-100 px-2.5 ring-1 ring-piedra-250"
+                          />
+                          <span>a</span>
+                          <label className="sr-only" htmlFor="silencio-hasta">Hasta</label>
+                          <input
+                            id="silencio-hasta"
+                            type="time"
+                            value={quiet[1] ?? ""}
+                            onChange={(e) => answer("silencio", "parcial", `${quiet[0] ?? ""} a ${e.target.value}`)}
+                            className="h-10 rounded-ctl bg-crema-100 px-2.5 ring-1 ring-piedra-250"
+                          />
                         </div>
-                        <Segmented
-                          label={meta.question}
-                          size="sm"
-                          // Sin responder, ninguna opción aparece marcada.
-                          value={(current.value.trim() ? current.status : "") as ConditionStatus}
-                          onChange={(status: ConditionStatus) =>
-                            updateCondition(key, { status, value: meta.defaults[status], detail: undefined })
-                          }
-                          options={[
-                            { value: "si", label: meta.options.si },
-                            { value: "parcial", label: meta.options.parcial },
-                            { value: "no", label: meta.options.no },
-                          ]}
-                        />
-                      </div>
-                      {/* El texto solo se pide si eligió la opción del medio («con condiciones»). */}
-                      {current.value.trim() && current.status === "parcial" && (
-                      <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,0.42fr)_minmax(0,0.58fr)]">
-                        <input
-                          type="text"
-                          value={current.value}
-                          onChange={(e) => updateCondition(key, { value: e.target.value })}
-                          placeholder="Resumen corto"
-                          aria-label={`Resumen para ${meta.label}`}
-                          className="h-11 w-full min-w-0 rounded-ctl bg-crema-100 px-3 text-[16px] font-medium ring-1 ring-piedra-250 outline-none focus:ring-negro"
-                        />
-                        <input
-                          type="text"
-                          value={current.detail ?? ""}
-                          onChange={(e) =>
-                            updateCondition(key, { detail: e.target.value || undefined })
-                          }
-                          placeholder="Detalle o condición (opcional)"
-                          aria-label={`Detalle para ${meta.label}`}
-                          className="h-11 w-full min-w-0 rounded-ctl bg-crema-100 px-3 text-[16px] ring-1 ring-piedra-250 outline-none focus:ring-negro"
-                        />
-                      </div>
+                      )}
+                      {legacyValue && (
+                        <p className="mt-2 text-[14px] text-grafito-600">
+                          Respuesta actual: «{conditionText(legacyValue)}». Se conserva si no eliges otra.
+                        </p>
                       )}
                     </div>
                   );
@@ -1165,6 +1211,161 @@ export function Publish() {
                 </Button>
               </div>
             </div>
+
+            <details
+              data-campo="extra"
+              open={Boolean(Object.keys(extra).length || area)}
+              className="group rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8"
+            >
+              <summary className="flex cursor-pointer list-none items-start justify-between gap-4">
+                <span>
+                  <Eyebrow>Información extra (opcional)</Eyebrow>
+                  <span className="head mt-2 block text-[24px]">Requisitos, cuota, cisterna, parqueos y área.</span>
+                  <span className="mt-1 block text-[15px] text-grafito-700">
+                    {fichaMissing.length === 0
+                      ? "✓ Tu anuncio gana la insignia «Ficha completa» y sale antes en las búsquedas."
+                      : "Si lo llenas todo, tu anuncio gana la insignia «Ficha completa» y sale antes en las búsquedas."}
+                  </span>
+                </span>
+                <span className="mt-1 shrink-0 text-[14px] font-semibold text-terracota-700 underline underline-offset-4 group-open:hidden">
+                  Abrir
+                </span>
+              </summary>
+
+              <div className="mt-6 space-y-6 border-t border-arena-200 pt-6">
+                <div>
+                  <p className="text-[15px] font-semibold">Requisitos que pides</p>
+                  <ul className="mt-2 divide-y divide-arena-200">
+                    {REQUISITOS.map((r) => {
+                      const v = extra.requisitos?.[r.key];
+                      return (
+                        <li key={r.key} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                          <span className="text-[15px]">{r.label}</span>
+                          <span role="radiogroup" aria-label={r.label} className="flex gap-2">
+                            {[true, false].map((opt) => (
+                              <button
+                                key={String(opt)}
+                                type="button"
+                                role="radio"
+                                aria-checked={v === opt}
+                                onClick={() => setRequisito(r.key, opt)}
+                                className={cx(
+                                  "min-h-9 rounded-ctl px-3 text-[14px] font-medium ring-1 transition",
+                                  v === opt ? "bg-negro text-crema-100 ring-negro" : "bg-crema-100 ring-piedra-250 hover:ring-negro",
+                                )}
+                              >
+                                {opt ? "Sí" : "No"}
+                              </button>
+                            ))}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+
+                <div>
+                  <p className="text-[15px] font-semibold">Cuota de vigilancia o mantenimiento</p>
+                  <div role="radiogroup" aria-label="Cuota de vigilancia o mantenimiento" className="mt-2 flex flex-wrap gap-2">
+                    {(
+                      [
+                        ["incluida", "Incluida en la renta"],
+                        ["aparte", "Se paga aparte"],
+                        ["no_hay", "No hay cuota"],
+                      ] as const
+                    ).map(([tipo, label]) => (
+                      <button
+                        key={tipo}
+                        type="button"
+                        role="radio"
+                        aria-checked={extra.cuota?.tipo === tipo}
+                        onClick={() =>
+                          setExtra((e) => ({ ...e, cuota: tipo === "aparte" ? { tipo, monto: 0 } : { tipo } }))
+                        }
+                        className={cx(
+                          "min-h-9 rounded-ctl px-3 text-[14px] font-medium ring-1 transition",
+                          extra.cuota?.tipo === tipo ? "bg-negro text-crema-100 ring-negro" : "bg-crema-100 ring-piedra-250 hover:ring-negro",
+                        )}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  {extra.cuota?.tipo === "aparte" && (
+                    <label className="mt-3 inline-flex items-center gap-2 text-[15px]">
+                      Monto al mes (USD):
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        value={extra.cuota.monto || ""}
+                        onChange={(e) => setExtra((x) => ({ ...x, cuota: { tipo: "aparte", monto: Number(e.target.value) || 0 } }))}
+                        className="h-10 w-28 rounded-ctl bg-crema-100 px-3 text-right font-semibold tabular-nums ring-1 ring-piedra-250"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="grid gap-6 sm:grid-cols-3">
+                  <div>
+                    <p className="text-[15px] font-semibold">Cisterna</p>
+                    <div role="radiogroup" aria-label="Cisterna" className="mt-2 flex gap-2">
+                      {[true, false].map((opt) => (
+                        <button
+                          key={String(opt)}
+                          type="button"
+                          role="radio"
+                          aria-checked={extra.cisterna === opt}
+                          onClick={() => setExtra((e) => ({ ...e, cisterna: opt }))}
+                          className={cx(
+                            "min-h-9 rounded-ctl px-3 text-[14px] font-medium ring-1 transition",
+                            extra.cisterna === opt ? "bg-negro text-crema-100 ring-negro" : "bg-crema-100 ring-piedra-250 hover:ring-negro",
+                          )}
+                        >
+                          {opt ? "Sí" : "No"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <label className="block">
+                    <span className="text-[15px] font-semibold">Parqueos</span>
+                    <select
+                      value={extra.parqueos ?? ""}
+                      onChange={(e) =>
+                        setExtra((x) => ({ ...x, parqueos: e.target.value === "" ? undefined : Number(e.target.value) }))
+                      }
+                      className={fieldClass}
+                    >
+                      <option value="">Sin indicar</option>
+                      {[0, 1, 2, 3, 4, 5, 6].map((n) => (
+                        <option key={n} value={n}>
+                          {n === 0 ? "Ninguno" : n}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block" data-campo="area">
+                    <span className="text-[15px] font-semibold">Área en m²</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={areaText}
+                      maxLength={8}
+                      placeholder="Si no la sabes, vacía"
+                      onChange={(e) => {
+                        setAreaText(e.target.value.replace(/[^0-9.,]/g, ""));
+                        setPriceConfirmed(false);
+                      }}
+                      className={fieldClass}
+                    />
+                  </label>
+                </div>
+
+                {fichaMissing.length > 0 && fichaMissing.length < 5 && (
+                  <p className="text-[14px] text-grafito-600">Para la insignia te falta: {fichaMissing.join(", ")}.</p>
+                )}
+              </div>
+            </details>
           </div>
         )}
 
@@ -1173,14 +1374,15 @@ export function Publish() {
           <div className="grid gap-10 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14">
             <div className="space-y-6 rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8">
               <Eyebrow index="04">Duración y precios</Eyebrow>
-              <h2 className="head text-[28px]">Elige qué plazos aceptas y pon el total.</h2>
+              <h2 className="head text-[28px]">Elige qué plazos aceptas y pon la renta.</h2>
               <p className="text-[16px] text-grafito-700">
                 Pon el total que paga quien alquila. AlquilasYa no cobra comisión ni recibe el
                 dinero: el pago lo acuerdas tú directamente.
               </p>
 
               <div className="space-y-3 border-t border-arena-200 pt-5">
-                {DURATIONS.map((d) => {
+                {/* Plazos para anuncios nuevos: 1 mes, 6 meses y 1 año. */}
+                {DURATIONS.filter((d) => MONTHLY_DURATIONS.includes(d.key)).map((d) => {
                   const enabled = prices[d.key] !== undefined;
                   return (
                     <div
@@ -1231,6 +1433,20 @@ export function Publish() {
                   );
                 })}
               </div>
+
+              {DURATIONS.filter((d) => legacyShort[d.key]).map((d) => (
+                <div key={d.key} className="flex flex-wrap items-center justify-between gap-3 rounded-ctl bg-arena-200/60 p-4 ring-1 ring-piedra-250">
+                  <span>
+                    <span className="text-[15px] font-semibold">{d.label}</span>
+                    <span className="block text-[14px] text-grafito-600">
+                      Se conserva de tu anuncio. Ya no se ofrece para anuncios nuevos.
+                    </span>
+                  </span>
+                  <span className="text-[16px] font-semibold tabular-nums">
+                    {money(legacyShort[d.key]!)} / {d.unit}
+                  </span>
+                </div>
+              ))}
 
               {unusualPrice && (
                 <div role="status" data-campo="precio-m2" className="rounded-ctl bg-aviso-bg px-4 py-3 text-aviso">
@@ -1402,9 +1618,9 @@ export function Publish() {
                     <p className="mt-3 text-[15.5px] text-grafito-700">{summaryFrom(description, "")}</p>
                   )}
                   <div className="mt-4 flex flex-wrap gap-3 border-t border-arena-200 pt-4 text-[14px] tabular-nums">
-                    {DURATIONS.filter((d) => prices[d.key]).map((d) => (
+                    {DURATIONS.filter((d) => ({ ...prices, ...legacyShort })[d.key]).map((d) => (
                       <span key={d.key} className="rounded-ctl bg-arena-200 px-3 py-1.5">
-                        <strong>{money(prices[d.key]!)}</strong> / {d.unit} ({d.label})
+                        <strong>{money(({ ...prices, ...legacyShort })[d.key]!)}</strong> / {d.unit} ({d.label})
                       </span>
                     ))}
                   </div>
@@ -1419,8 +1635,8 @@ export function Publish() {
               )}
 
               <div className="mt-10 border-t border-arena-200 pt-8">
-                <h4 className="head text-[22px]">Las once condiciones, por escrito.</h4>
-                <ConditionsSheet conditions={conditions} columns={2} className="mt-4" />
+                <h4 className="head text-[22px]">Las condiciones, por escrito.</h4>
+                <ConditionsSheet conditions={askedConditions.filter((c) => c.value.trim())} columns={2} className="mt-4" />
               </div>
             </div>
           </div>

@@ -1,5 +1,5 @@
 /** Datos de prueba: un anuncio mínimo válido tal como lo envía el formulario. */
-import { CONDITION_ORDER } from "../../data/conditions";
+import { CONDITION_CHOICES, CONDITION_ORDER } from "../../data/conditions";
 
 const BLOB = "https://abc123.public.blob.vercel-storage.com/anuncios/1/foto";
 
@@ -20,7 +20,8 @@ export function newListing(over: Record<string, unknown> = {}) {
     bathrooms: 1,
     photos: photos(4),
     includes: [],
-    conditions: CONDITION_ORDER.map((key) => ({ key, status: "no", value: "No" })),
+    // Respuestas cerradas válidas: la primera opción de cada condición.
+    conditions: CONDITION_ORDER.map((key) => ({ key, ...CONDITION_CHOICES[key][0] })),
     rules: [],
     availableFrom: "2027-01-01",
     contact: { name: "Marta", whatsapp: "7123 4567", email: "" },
