@@ -51,7 +51,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const price = priceLine(l);
   const title = `${l.type} en alquiler en ${place}${price ? ` · ${price}` : ""}`;
   const rooms = l.bedrooms ? `${l.bedrooms} ${l.bedrooms === 1 ? "habitación" : "habitaciones"}` : "1 ambiente";
-  const description = `${l.title}: ${rooms}, ${l.bathrooms} ${l.bathrooms === 1 ? "baño" : "baños"}, ${l.area} m². ${l.summary} Depósito de $${l.deposit}. Sin comisión.`;
+  const description = `${l.title}: ${rooms}, ${l.bathrooms} ${l.bathrooms === 1 ? "baño" : "baños"}${l.area ? `, ${l.area} m²` : ""}. ${l.summary} Depósito de $${l.deposit}. Sin comisión.`;
   const indexable = l.status === "publicada";
 
   return {
@@ -100,7 +100,7 @@ export default async function Page({ params }: Props) {
               name: l.title,
               numberOfBedrooms: l.bedrooms,
               numberOfBathroomsTotal: l.bathrooms,
-              floorSize: { "@type": "QuantitativeValue", value: l.area, unitCode: "MTK" },
+              ...(l.area ? { floorSize: { "@type": "QuantitativeValue", value: l.area, unitCode: "MTK" } } : {}),
               address: {
                 "@type": "PostalAddress",
                 addressLocality: l.zone,

@@ -8,7 +8,7 @@
 import { DEPARTMENTS, DISTRICTS, MUNICIPALITIES } from "./geo.mjs";
 
 /** Súbelo al cambiar el esquema: el servidor vuelve a aplicarlo una vez. */
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const rows = (list, each) => list.map((item) => `(${each(item).join(", ")})`).join(",\n    ");
@@ -280,6 +280,11 @@ export const SCHEMA = [
 
   // v13: respuestas rápidas propias para el chat.
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS quick_replies JSONB NOT NULL DEFAULT '[]'::jsonb`,
+
+  // v14: el área (m²) es opcional; vacía si el dueño no la indicó. Antes se sacaba del plano.
+  // Revertir: UPDATE listings SET area = 0 WHERE area IS NULL; ALTER TABLE listings ALTER COLUMN area SET NOT NULL;
+  `ALTER TABLE listings ALTER COLUMN area DROP NOT NULL`,
+  `ALTER TABLE listings ALTER COLUMN area DROP DEFAULT`,
 
   `INSERT INTO schema_meta (id, version) VALUES (true, ${SCHEMA_VERSION})
    ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,

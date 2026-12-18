@@ -133,7 +133,8 @@ export function ListingCard({
               </p>
             )}
             <span className="mt-1 block text-[14px] text-grafito-700">
-              {listing.type} · {roomsLabel(listing)} · {m2(listing.area)}
+              {listing.type} · {roomsLabel(listing)}
+              {listing.area ? ` · ${m2(listing.area)}` : ""}
             </span>
             <span className="sr-only">, {listing.title}</span>
           </Link>

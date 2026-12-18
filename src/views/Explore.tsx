@@ -9,6 +9,7 @@ import { ListingCard } from "../components/ListingCard";
 import { DateField, ZoneField } from "../components/SearchBar";
 import { Button, buttonClass, Container, Folio } from "../components/ui";
 import { CONDITION_FILTERS } from "../data/conditions";
+import { PROPERTY_TYPES } from "../data/property";
 import type { ConditionKey, ListingSummary, MapPoint, PropertyType } from "../data/types";
 import { DURATION, DURATIONS, PRICE_CAPS, type DurationKey } from "../lib/durations";
 import { cx, money, plural } from "../lib/format";
@@ -21,7 +22,7 @@ const ExploreMap = dynamic(() => import("../components/ExploreMap").then((m) => 
   loading: () => <div className="size-full animate-pulse bg-arena-200" />,
 });
 
-const TYPES: PropertyType[] = ["Casa", "Apartamento", "Loft", "Cabaña", "Penthouse", "Estudio"];
+const TYPES: PropertyType[] = PROPERTY_TYPES;
 type Sort = "recientes" | "menor" | "mayor";
 
 export function Explore() {

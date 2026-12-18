@@ -331,7 +331,9 @@ export function ListingPage({ initial }: { initial?: Listing }) {
               <h1 className="serif text-[42px] leading-[0.98] sm:text-[58px]">{listing.title}</h1>
               <p className="mt-3 text-[16px] text-grafito-700">
                 {listing.type} · {roomsLabel(listing)} · {dec(listing.bathrooms)}{" "}
-                {listing.bathrooms === 1 ? "baño" : "baños"} · {m2(listing.area)}
+                {listing.bathrooms === 1 ? "baño" : "baños"}
+                {/* Sin área declarada, la ficha simplemente no la menciona. */}
+                {listing.area ? ` · ${m2(listing.area)}` : ""}
                 {listing.lot && ` (${m2(listing.lot)} de terreno)`} ·{" "}
                 <span className="font-medium text-negro">
                   {listing.colonia ? `${listing.colonia}, ` : ""}

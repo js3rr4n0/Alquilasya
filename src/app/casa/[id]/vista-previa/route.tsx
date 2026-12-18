@@ -55,7 +55,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
             </div>
             {l && (
               <div style={{ fontSize: 28, marginTop: 18, color: "#BDB2A5" }}>
-                {`${rooms} · ${l.area} m² · ${l.zone}, ${l.region}`}
+                {`${rooms}${l.area ? ` · ${l.area} m²` : ""} · ${l.zone}, ${l.region}`}
               </div>
             )}
           </div>

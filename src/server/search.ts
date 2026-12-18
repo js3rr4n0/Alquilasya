@@ -15,7 +15,7 @@ export const PAGE_SIZE = 24;
 const MAX_POINTS = 2000;
 
 const DURATIONS = ["dia", "semana", "mes", "seis", "anio"] as const;
-const TYPES = ["Casa", "Apartamento", "Loft", "Cabaña", "Estudio", "Penthouse"] as const;
+const TYPES = ["Casa", "Apartamento", "Habitación", "Loft", "Cabaña", "Estudio", "Penthouse"] as const;
 const CONDITION_KEYS = CONDITION_FILTERS.map((f) => f.key) as [string, ...string[]];
 
 const list = (max: number) =>
@@ -89,7 +89,7 @@ type SummaryRow = {
   region: string;
   bedrooms: number;
   bathrooms: string;
-  area: string;
+  area: string | null;
   lat: number;
   lng: number;
   cover: string | null;
@@ -132,7 +132,7 @@ export async function searchListings(p: SearchParams) {
     region: r.region,
     bedrooms: r.bedrooms,
     bathrooms: Number(r.bathrooms),
-    area: Number(r.area),
+    area: r.area == null ? null : Number(r.area),
     // Ubicación aproximada (~330 m): el público no recibe la exacta.
     lat: approx(r.lat),
     lng: approx(r.lng),

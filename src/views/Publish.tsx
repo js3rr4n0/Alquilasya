@@ -11,7 +11,6 @@ import { PlanEditor } from "../components/PlanEditor";
 import { Button, buttonClass, Container, Eyebrow, Folio, Segmented } from "../components/ui";
 import { fieldClass } from "../components/WaitlistForm";
 import { CONDITION_ORDER, CONDITIONS } from "../data/conditions";
-import { area as roomArea, ROOM_TYPES } from "../data/rooms";
 import type {
   Condition,
   ConditionStatus,
@@ -21,7 +20,18 @@ import type {
   ListingReview,
   PropertyType,
 } from "../data/types";
+import { PROPERTY_LABEL, PROPERTY_TYPES } from "../data/property";
 import { DURATIONS, type DurationKey } from "../lib/durations";
+import {
+  MONTHLY_DURATIONS,
+  PRICE_PER_M2_WARNING,
+  pricePerM2,
+  RENT_MAX,
+  RENT_MIN,
+  rentMessage,
+  rentOutOfRange,
+  unusualPricePerM2,
+} from "../lib/listingRules";
 import { cx, isoDay, m2, money } from "../lib/format";
 import { summaryFrom } from "../lib/summary";
 import { departments, districtsOf, getDistrict, getMunicipality } from "../lib/geo";
@@ -40,7 +50,7 @@ const STEPS: { key: StepKey; n: string; label: string }[] = [
   { key: "revisar", n: "05", label: "Revisar y enviar" },
 ];
 
-const TYPES: PropertyType[] = ["Casa", "Apartamento", "Loft", "Cabaña", "Penthouse", "Estudio"];
+const TYPES: PropertyType[] = PROPERTY_TYPES;
 
 const LocationPicker = dynamic(() => import("../components/LocationPicker"), {
   ssr: false,
@@ -108,6 +118,10 @@ export function Publish() {
   /** Lo que falta en el paso actual al tocar «Siguiente». */
   const [stepProblems, setStepProblems] = useState<string[]>([]);
   const [availableFrom, setAvailableFrom] = useState(isoDay(new Date()));
+  /** Área en m², tal como la escribe el dueño. Vacía = no la indicó (no se inventa ninguna). */
+  const [areaText, setAreaText] = useState("");
+  /** El dueño confirmó un precio por m² poco común (no bloquea, solo se pide revisar). */
+  const [priceConfirmed, setPriceConfirmed] = useState(false);
   const [editContact, setEditContact] = useState(false);
   const [draftAt, setDraftAt] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -138,6 +152,7 @@ export function Publish() {
   const draft = {
     title, type, department, districtId, colonia, point, cover, description,
     contactName, contactWhatsapp, contactEmail, floors, conditions, rules, prices, deposit, includes, availableFrom,
+    areaText,
   };
   useEffect(() => {
     if (editing) return;
@@ -163,6 +178,7 @@ export function Publish() {
       if (d.deposit !== undefined) setDeposit(d.deposit);
       if (d.includes) setIncludes(d.includes);
       if (d.availableFrom && d.availableFrom >= isoDay(new Date())) setAvailableFrom(d.availableFrom);
+      if (d.areaText !== undefined) setAreaText(d.areaText);
       setDraftAt(d.savedAt ?? null);
     } catch {
       /* borrador dañado o sin almacenamiento: se empieza de cero */
@@ -230,6 +246,7 @@ export function Publish() {
           setDeposit(l.deposit);
           setIncludes(l.includes);
           if (l.availableFrom) setAvailableFrom(l.availableFrom);
+          setAreaText(l.area ? String(l.area) : "");
           setContactName(d.contact.name);
           setContactWhatsapp(d.contact.whatsapp);
           setContactEmail(d.contact.email);
@@ -252,9 +269,10 @@ export function Publish() {
   const allRooms = floors.flatMap((f) => f.rooms);
   const bedrooms = allRooms.filter((r) => r.type === "dormitorio").length;
   const bathrooms = Math.max(1, allRooms.filter((r) => r.type === "bano").length);
-  const computedArea = Math.round(
-    allRooms.reduce((s, r) => s + (ROOM_TYPES[r.type].outdoor ? 0 : roomArea(r)), 0),
-  );
+  const areaNumber = Number(areaText.replace(",", "."));
+  /** Área declarada, o null si la dejó vacía. */
+  const area = areaText.trim() && Number.isFinite(areaNumber) && areaNumber > 0 ? areaNumber : null;
+  const unusualPrice = unusualPricePerM2(prices, area);
 
   function updateCondition(key: Condition["key"], patch: Partial<Condition>) {
     setConditions((list) =>
@@ -310,10 +328,14 @@ export function Publish() {
       const pending = conditions.filter((c) => !c.value.trim()).length;
       if (pending) list.push(`Responde las condiciones que faltan (${pending} de ${conditions.length}).`);
     }
+    if (k === "datos" && areaText.trim() && area === null) list.push("Revisa el área: escribe solo el número de m², o déjala vacía.");
     if (k === "precios") {
       const offered = Object.values(prices);
       if (offered.length === 0) list.push("Activa al menos un plazo con su precio.");
       else if (offered.some((v) => !v || v < 1)) list.push("Pon el precio de cada plazo que activaste.");
+      else if (rentOutOfRange(prices)) list.push(rentMessage);
+      else if (unusualPrice && !priceConfirmed)
+        list.push("Revisa el precio o el área, parece poco común. Si están bien, márcalo para seguir.");
     }
     return list;
   }
@@ -411,6 +433,7 @@ export function Publish() {
       description: description.trim(),
       prices,
       deposit,
+      area,
       includes: includes.filter((i) => i.label.trim()),
       conditions: conditions.map((c) => ({ ...c, detail: c.detail?.trim() || undefined })),
       rules,
@@ -522,7 +545,7 @@ export function Publish() {
               </h1>
             </div>
             <p className="shrink-0 text-[14px] tabular-nums text-piedra-300">
-              Paso {STEPS[stepIndex].n} de 05 · {m2(computedArea)} en el plano
+              Paso {STEPS[stepIndex].n} de 05
             </p>
           </div>
 
@@ -657,10 +680,26 @@ export function Publish() {
                   >
                     {TYPES.map((t) => (
                       <option key={t} value={t}>
-                        {t}
+                        {PROPERTY_LABEL[t]}
                       </option>
                     ))}
                   </select>
+                </label>
+
+                <label className="block" data-campo="area">
+                  <span className="text-[14px] font-medium text-grafito-700">Área en m² (opcional)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={areaText}
+                    maxLength={8}
+                    placeholder="Si no la sabes, déjala vacía"
+                    onChange={(e) => {
+                      setAreaText(e.target.value.replace(/[^0-9.,]/g, ""));
+                      setPriceConfirmed(false);
+                    }}
+                    className={fieldClass}
+                  />
                 </label>
 
                 <label className="block">
@@ -1060,7 +1099,10 @@ export function Publish() {
                         />
                         <div>
                           <span className="text-[15px] font-semibold">{d.label}</span>
-                          <span className="block text-[14px] text-grafito-600">{d.contract}</span>
+                          <span className="block text-[14px] text-grafito-600">
+                            {d.contract}
+                            {MONTHLY_DURATIONS.includes(d.key) && ` · entre ${money(RENT_MIN)} y ${money(RENT_MAX)} al mes`}
+                          </span>
                         </div>
                       </label>
 
@@ -1074,9 +1116,10 @@ export function Publish() {
                             step={5}
                             value={prices[d.key] || ""}
                             placeholder="0"
-                            onChange={(e) =>
-                              setPrices({ ...prices, [d.key]: Number(e.target.value) || 0 })
-                            }
+                            onChange={(e) => {
+                              setPrices({ ...prices, [d.key]: Number(e.target.value) || 0 });
+                              setPriceConfirmed(false);
+                            }}
                             className="h-10 w-28 rounded-ctl bg-crema-050 px-3 text-right text-[16px] font-semibold tabular-nums ring-1 ring-piedra-250"
                           />
                         </label>
@@ -1087,6 +1130,25 @@ export function Publish() {
                   );
                 })}
               </div>
+
+              {unusualPrice && (
+                <div role="status" data-campo="precio-m2" className="rounded-ctl bg-aviso-bg px-4 py-3 text-aviso">
+                  <p className="text-[15px] font-semibold">Revisa el precio o el área, parece poco común.</p>
+                  <p className="mt-0.5 text-[14px]">
+                    Sale a {money(Math.round(pricePerM2(prices, area)!))} por m² al mes (lo usual es menos de{" "}
+                    {money(PRICE_PER_M2_WARNING)}). Si el precio y el área están bien, puedes publicar igual.
+                  </p>
+                  <label className="mt-2 flex cursor-pointer items-center gap-2 text-[15px] font-medium">
+                    <input
+                      type="checkbox"
+                      checked={priceConfirmed}
+                      onChange={(e) => setPriceConfirmed(e.target.checked)}
+                      className="size-4 accent-negro"
+                    />
+                    Sí, el precio y el área están bien
+                  </label>
+                </div>
+              )}
 
               <div className="border-t border-arena-200 pt-5">
                 <label className="block max-w-xs">
@@ -1231,7 +1293,8 @@ export function Publish() {
                 <div>
                   <p className="text-[14px] font-medium text-terracota-700">
                     {type} · {zoneName || "Zona por definir"} · {bedrooms} hab · {bathrooms}{" "}
-                    {bathrooms === 1 ? "baño" : "baños"} · {m2(computedArea)}
+                    {bathrooms === 1 ? "baño" : "baños"}
+                    {area ? ` · ${m2(area)}` : ""}
                   </p>
                   <h3 className="serif mt-2 text-[36px] leading-none">{title || "Sin nombre todavía"}</h3>
                   {summaryFrom(description, "") && (

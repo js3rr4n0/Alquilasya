@@ -74,7 +74,14 @@ export type Review = {
   fidelity: number;
 };
 
-export type PropertyType = "Casa" | "Apartamento" | "Loft" | "Cabaña" | "Estudio" | "Penthouse";
+export type PropertyType =
+  | "Casa"
+  | "Apartamento"
+  | "Habitación"
+  | "Loft"
+  | "Cabaña"
+  | "Estudio"
+  | "Penthouse";
 
 export type Listing = {
   id: string;
@@ -86,7 +93,8 @@ export type Listing = {
   lng: number;
   bedrooms: number;
   bathrooms: number;
-  area: number;
+  /** m² declarados por el dueño. Opcional: vacío (null) si no los indicó; la ficha no muestra área. */
+  area: number | null;
   lot?: number;
   cover: string;
   summary: string;
