@@ -94,7 +94,7 @@ function textReasons(raw: string): string[] {
   // Contacto fuera del sitio: enlaces, correos o teléfonos escritos en el texto.
   if (/(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|sv)\b)/.test(raw)) reasons.push("Tiene enlaces a otros sitios");
   if (/[\w.+-]+@[\w-]+\.[a-z]{2,}/i.test(raw)) reasons.push("Tiene un correo escrito en el texto");
-  if (/(\+?503[\s-]?)?\b[267]\d{3}[\s-]?\d{4}\b/.test(raw)) reasons.push("Tiene un teléfono escrito en el texto");
+  if (/(\+?503[\s-]?)?\b[267]\d{3}[\s-]?\d{4}\b/.test(raw)) reasons.push("Tiene un teléfono escrito en el texto (para eso está el campo de WhatsApp)");
   return reasons;
 }
 

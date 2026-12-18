@@ -4,7 +4,7 @@ import { PROPERTY_TYPES } from "../data/property";
 import type { PropertyType } from "../data/types";
 import type { Floor } from "../data/types";
 import type { DurationKey } from "../lib/durations";
-import { MAX_PHOTOS, MIN_PHOTOS, rentMessage, rentOutOfRange } from "../lib/listingRules";
+import { MAX_PHOTOS, MIN_PHOTOS, normalizeWhatsapp, rentMessage, rentOutOfRange, whatsappMessage } from "../lib/listingRules";
 
 /**
  * Validación de lo que llega desde el formulario de publicar. Sin acceso a la base:
@@ -135,7 +135,14 @@ export const listingInput = z.object({
   plan: z.enum(["gratis", "7d", "30d"]).default("gratis"),
   contact: z.object({
     name: text(80).min(2, "Escribe tu nombre"),
-    whatsapp: z.string().regex(/^\+?[0-9\s\-]{8,20}$/, "Número de WhatsApp inválido"),
+    // Formato de El Salvador; se guarda como «+503 7123 4567».
+    whatsapp: z.string().transform((v, ctx) => {
+      const n = normalizeWhatsapp(v);
+      if (!n) ctx.addIssue({ code: "custom", message: whatsappMessage });
+      return n ?? "";
+    }),
+    /** Mostrar en la ficha el botón «Escribir por WhatsApp» (quien busca no necesita cuenta). */
+    showWhatsapp: z.boolean().default(false),
     email: z.union([z.string().email("Correo inválido").max(255), z.literal("")]).optional(),
   }),
 });

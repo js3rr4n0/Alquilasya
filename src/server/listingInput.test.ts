@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { fichaCompleta, fichaFaltantes } from "../lib/fichaCompleta";
-import { pricePerM2, unusualPricePerM2 } from "../lib/listingRules";
+import { normalizeWhatsapp, pricePerM2, unusualPricePerM2 } from "../lib/listingRules";
 import { legacyFloors, newListing, photos } from "./__fixtures__/listing";
 import { finalizeListing, listingInput } from "./listingInput";
 
@@ -110,5 +110,33 @@ describe("2 · insignia «Ficha completa»", () => {
   });
   it("un anuncio viejo sin información extra no la tiene", () => {
     assert.equal(fichaCompleta(undefined, 120), false);
+  });
+});
+
+describe("3 · WhatsApp de El Salvador", () => {
+  it("acepta 8 dígitos con o sin +503 y los guarda con formato", () => {
+    assert.equal(normalizeWhatsapp("71234567"), "+503 7123 4567");
+    assert.equal(normalizeWhatsapp("+503 7123-4567"), "+503 7123 4567");
+    assert.equal(normalizeWhatsapp("503 2234 5678"), "+503 2234 5678");
+    assert.equal(normalizeWhatsapp("6123 4567"), "+503 6123 4567");
+  });
+
+  it("rechaza números que no son de El Salvador o están incompletos", () => {
+    for (const bad of ["1234567", "81234567", "+1 305 555 1234", "7123456", "712345678"]) {
+      assert.equal(normalizeWhatsapp(bad), null, bad);
+    }
+  });
+
+  it("Zod devuelve el número normalizado y error en español si no sirve", () => {
+    const ok = listingInput.parse(newListing({ contact: { name: "Marta", whatsapp: "7123-4567", email: "", showWhatsapp: true } }));
+    assert.equal(ok.contact.whatsapp, "+503 7123 4567");
+    assert.equal(ok.contact.showWhatsapp, true);
+    const bad = listingInput.safeParse(newListing({ contact: { name: "Marta", whatsapp: "12345", email: "" } }));
+    assert.equal(bad.success, false);
+    assert.ok(errors(bad).some((m) => m.includes("WhatsApp de El Salvador")));
+  });
+
+  it("el botón viene apagado si no se pide", () => {
+    assert.equal(listingInput.parse(newListing()).contact.showWhatsapp, false);
   });
 });

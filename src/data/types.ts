@@ -116,6 +116,8 @@ export type Listing = {
   extra?: ListingExtra;
   /** Ganó la insignia «Ficha completa» (se calcula, nunca se escribe a mano). */
   complete?: boolean;
+  /** El dueño activó el botón de WhatsApp. Solo la bandera: el número nunca llega a la página. */
+  whatsapp?: boolean;
   ownerId: string;
   verified: { identity: boolean; deed: boolean; visit?: string };
   rating: { score: number; count: number; fidelity: number };

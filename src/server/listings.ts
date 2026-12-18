@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import type { Listing, ListingStatus } from "@/data/types";
+import type { Listing, ListingStatus, PropertyType } from "@/data/types";
 import { query } from "@/lib/db";
 import { sendListingFlagged, mailConfigured } from "./mail";
 import { locateIssues, reviewListing } from "./moderation";
@@ -7,6 +7,9 @@ import { FOUNDER_UNTIL } from "@/lib/founder";
 import { approx } from "@/lib/approx";
 import { summaryFrom } from "@/lib/summary";
 import { fichaCompleta } from "@/lib/fichaCompleta";
+import { normalizeWhatsapp } from "@/lib/listingRules";
+import { abs } from "@/lib/site";
+import { PROPERTY_NOUN } from "@/data/property";
 import { finalizeListing, InputError, listingInput, type ListingInput } from "./listingInput";
 
 export { InputError, listingInput, type ListingInput };
@@ -92,10 +95,11 @@ export async function getListing(
       host_verified: boolean | null;
       host_founder: boolean | null;
       host_listings: number | null;
+      show_whatsapp: boolean;
     }
   >(
     `SELECT l.id, l.status, l.data, l.contact_name, l.published_at, l.created_at, l.user_id::text AS user_id,
-            (l.featured_until > now()) IS TRUE AS promoted, l.review_reason,
+            (l.featured_until > now()) IS TRUE AS promoted, l.review_reason, l.show_whatsapp,
             -- Solo mes y año (hora de El Salvador): es lo único que se muestra.
             to_char(u.created_at AT TIME ZONE 'America/El_Salvador', 'YYYY-MM') AS host_month,
             (u.email_verified_at IS NOT NULL) AS host_verified,
@@ -116,6 +120,8 @@ export async function getListing(
     listing.lat = approx(listing.lat);
     listing.lng = approx(listing.lng);
   }
+  // Botón de WhatsApp: solo la bandera. El número nunca va en la página (se arma al hacer clic).
+  if (row.show_whatsapp) listing.whatsapp = true;
   // Quién publica (HU-04): solo datos ciertos que salen de la cuenta, nunca escritos a mano.
   if (row.host_month) {
     listing.host = {
@@ -218,11 +224,11 @@ async function prepare(input: ListingInput, previous: Listing | null) {
   // Filtro automático sobre todo lo que escribió la persona (no sobre el contacto).
   const review = reviewListing({ title: fields.title, text: fields, priceMonth: fields.prices.mes ?? null });
   const complete = fichaCompleta(data.extra, area);
-  return { data, columns, place, title: fields.title, review, complete };
+  return { data, columns, place, title: fields.title, review, complete, showWhatsapp: contact.showWhatsapp };
 }
 
 export async function createListing(input: ListingInput, owner: { id: string; email: string }) {
-  const { data, columns, place, title, review, complete } = await prepare(input, null);
+  const { data, columns, place, title, review, complete, showWhatsapp } = await prepare(input, null);
   columns[11] ??= owner.email;
   // Sin aprobación manual: lo limpio se publica ya; lo dudoso queda en revisión con su motivo.
   const status: ListingStatus = review.ok ? "publicada" : "pendiente";
@@ -235,12 +241,12 @@ export async function createListing(input: ListingInput, owner: { id: string; em
       `INSERT INTO listings
          (id, title, type, zone, region, bedrooms, bathrooms, area, price_month, deposit,
           contact_name, contact_whatsapp, contact_email, plan, district_id, lat, lng, data, user_id,
-          status, review_reason, published_at, complete)
+          status, review_reason, published_at, complete, show_whatsapp)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,
-               $20, $21, CASE WHEN $20 = 'publicada' THEN now() END, $22)
+               $20, $21, CASE WHEN $20 = 'publicada' THEN now() END, $22, $23)
        ON CONFLICT (id) DO NOTHING
        RETURNING id`,
-      [id, ...columns, JSON.stringify({ ...data, id }), owner.id, status, reason, complete],
+      [id, ...columns, JSON.stringify({ ...data, id }), owner.id, status, reason, complete, showWhatsapp],
     );
     if (rows[0]) {
       if (!review.ok) await flaggedNotice(owner.email, title, rows[0].id, review.reasons);
@@ -266,7 +272,7 @@ export async function updateListing(
     [id, editor.id, Boolean(editor.admin)],
   );
   if (!stored) return null;
-  const { data, columns, review, complete } = await prepare(input, stored.data);
+  const { data, columns, review, complete, showWhatsapp } = await prepare(input, stored.data);
   const clean = review.ok || Boolean(editor.admin);
   const reason = clean ? null : review.reasons.join(" · ");
   const rows = await query<{ id: string; status: ListingStatus; review_reason: string | null; owner_email: string | null }>(
@@ -274,7 +280,7 @@ export async function updateListing(
         title = $2, type = $3, zone = $4, region = $5, bedrooms = $6, bathrooms = $7, area = $8,
         price_month = $9, deposit = $10, contact_name = $11, contact_whatsapp = $12,
         contact_email = $13, plan = $14, district_id = $15, lat = $16, lng = $17,
-        data = $18::jsonb, complete = $23,
+        data = $18::jsonb, complete = $23, show_whatsapp = $24,
         status = CASE
                    WHEN status = 'rechazada' THEN 'pendiente'
                    -- Oculto por reportes: solo el admin lo vuelve a publicar.
@@ -291,7 +297,7 @@ export async function updateListing(
       WHERE id = $1 AND (user_id = $19 OR $20)
       RETURNING id, status, review_reason, (SELECT email FROM users WHERE id = listings.user_id) AS owner_email`,
     // El admin puede corregir cualquier anuncio; el dueño sigue siendo el mismo.
-    [id, ...columns, JSON.stringify({ ...data, id }), editor.id, Boolean(editor.admin), clean, reason, complete],
+    [id, ...columns, JSON.stringify({ ...data, id }), editor.id, Boolean(editor.admin), clean, reason, complete, showWhatsapp],
   );
   const row = rows[0];
   if (row && !clean && row.status === "pendiente" && row.owner_email) {
@@ -309,8 +315,9 @@ export async function getListingForEdit(id: string, userId: string, admin = fals
     contact_whatsapp: string;
     contact_email: string | null;
     review_reason: string | null;
+    show_whatsapp: boolean;
   }>(
-    `SELECT data, status, contact_name, contact_whatsapp, contact_email, review_reason
+    `SELECT data, status, contact_name, contact_whatsapp, contact_email, review_reason, show_whatsapp
        FROM listings WHERE id = $1 AND (user_id = $2 OR $3)`,
     [id, userId, admin],
   );
@@ -319,7 +326,12 @@ export async function getListingForEdit(id: string, userId: string, admin = fals
   const review = row.status === "pendiente" && row.review_reason ? reviewFor(row.review_reason, row.data) : undefined;
   return {
     listing: { ...row.data, id, status: row.status, review },
-    contact: { name: row.contact_name, whatsapp: row.contact_whatsapp, email: row.contact_email ?? "" },
+    contact: {
+      name: row.contact_name,
+      whatsapp: row.contact_whatsapp,
+      email: row.contact_email ?? "",
+      showWhatsapp: row.show_whatsapp,
+    },
   };
 }
 
@@ -445,4 +457,28 @@ export async function setFeatured(id: string, days: number) {
     [id, days],
   );
   return Boolean(rows[0]);
+}
+
+/* ——— Contacto por WhatsApp ——— */
+
+/**
+ * Enlace de WhatsApp para un anuncio publicado que tiene el botón activo, con el
+ * mensaje ya escrito. Se arma al hacer clic (el número no va en el HTML, para que
+ * no lo recojan robots) y cada clic queda contado para medir contactos reales.
+ */
+export async function whatsappLink(id: string): Promise<string | null> {
+  const [row] = await query<{ type: PropertyType; zone: string; contact_whatsapp: string }>(
+    `SELECT type, zone, contact_whatsapp FROM listings
+      WHERE id = $1 AND status = 'publicada' AND show_whatsapp`,
+    [id],
+  );
+  const phone = row && normalizeWhatsapp(row.contact_whatsapp);
+  if (!row || !phone) return null;
+  await query("INSERT INTO contact_clicks (listing_id, channel) VALUES ($1, 'whatsapp')", [id]).catch((error) =>
+    console.error("contar clic de WhatsApp", error),
+  );
+  const text = `¡Hola! Vi tu ${PROPERTY_NOUN[row.type] ?? "propiedad"} en ${row.zone} en AlquilasYa y me interesa: ${abs(
+    `/casa/${id}`,
+  )}. ¿Sigue disponible? Me gustaría saber cuándo podría visitarla.`;
+  return `https://wa.me/${phone.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 }

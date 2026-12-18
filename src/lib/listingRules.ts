@@ -55,3 +55,16 @@ export function unusualPricePerM2(prices: Partial<Record<DurationKey, number>>, 
   const v = pricePerM2(prices, area);
   return v !== null && v > PRICE_PER_M2_WARNING;
 }
+
+/**
+ * WhatsApp de El Salvador: 8 dígitos que empiezan con 2, 6 o 7, con o sin +503.
+ * Devuelve «+503 7123 4567», o null si no es válido.
+ */
+export function normalizeWhatsapp(raw: string): string | null {
+  let digits = raw.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("503")) digits = digits.slice(3);
+  if (!/^[267]\d{7}$/.test(digits)) return null;
+  return `+503 ${digits.slice(0, 4)} ${digits.slice(4)}`;
+}
+
+export const whatsappMessage = "Escribe un WhatsApp de El Salvador: 8 dígitos que empiecen con 2, 6 o 7 (ej.: 7123 4567).";

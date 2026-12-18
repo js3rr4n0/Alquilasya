@@ -8,7 +8,7 @@
 import { DEPARTMENTS, DISTRICTS, MUNICIPALITIES } from "./geo.mjs";
 
 /** Súbelo al cambiar el esquema: el servidor vuelve a aplicarlo una vez. */
-export const SCHEMA_VERSION = 15;
+export const SCHEMA_VERSION = 16;
 
 const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const rows = (list, each) => list.map((item) => `(${each(item).join(", ")})`).join(",\n    ");
@@ -289,6 +289,17 @@ export const SCHEMA = [
   // v15: insignia «Ficha completa», calculada al guardar; sirve para ordenar /explorar.
   // Revertir: ALTER TABLE listings DROP COLUMN complete;
   `ALTER TABLE listings ADD COLUMN IF NOT EXISTS complete BOOLEAN NOT NULL DEFAULT false`,
+
+  // v16: botón de WhatsApp en la ficha (lo activa el dueño) y conteo de clics por anuncio.
+  // Revertir: DROP TABLE contact_clicks; ALTER TABLE listings DROP COLUMN show_whatsapp;
+  `ALTER TABLE listings ADD COLUMN IF NOT EXISTS show_whatsapp BOOLEAN NOT NULL DEFAULT false`,
+  `CREATE TABLE IF NOT EXISTS contact_clicks (
+    id          BIGSERIAL PRIMARY KEY,
+    listing_id  TEXT NOT NULL REFERENCES listings (id) ON DELETE CASCADE,
+    channel     TEXT NOT NULL DEFAULT 'whatsapp',
+    at          TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS contact_clicks_listing_idx ON contact_clicks (listing_id, at DESC)`,
 
   `INSERT INTO schema_meta (id, version) VALUES (true, ${SCHEMA_VERSION})
    ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,

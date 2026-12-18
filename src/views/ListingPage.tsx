@@ -8,6 +8,7 @@ import { ConditionsLegend, ConditionsSheet } from "../components/ConditionsSheet
 import { ContactDialog } from "../components/ContactDialog";
 import { HostFacts } from "../components/HostFacts";
 import { PhotoViewer } from "../components/PhotoViewer";
+import { WhatsAppButton } from "../components/WhatsAppButton";
 import { ReviewNotice } from "../components/ReviewNotice";
 import { ReportButton } from "../components/ReportDialog";
 import { ShareButton } from "../components/ShareButton";
@@ -179,6 +180,9 @@ export function ListingPage({ initial }: { initial?: Listing }) {
   const nextSec = () => String(++sec).padStart(2, "0");
   /** Anuncio viejo con plano por espacios: se conserva y se sigue mostrando. */
   const legacyPlan = listing.floors.some((f) => f.rooms.length > 0);
+
+  /** Botón de WhatsApp: activo por el dueño, solo en anuncios publicados y no en el propio. */
+  const canWhatsapp = Boolean(listing.whatsapp && listing.status === "publicada" && !listing.isNew);
 
   const ask = () => {
     send("contacto_abierto", { props: { anuncio: listing!.id } });
@@ -538,9 +542,12 @@ export function ListingPage({ initial }: { initial?: Listing }) {
                     {listing.host && <HostFacts host={listing.host} className="mt-2.5" />}
                   </div>
                 </div>
-                <Button variant="outline" onClick={ask}>
-                  <MessageSquare className="size-4" /> Escribir al propietario
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  {canWhatsapp && <WhatsAppButton listingId={listing.id} size="md" />}
+                  <Button variant="outline" onClick={ask}>
+                    <MessageSquare className="size-4" /> {canWhatsapp ? "Escribir por el chat" : "Escribir al propietario"}
+                  </Button>
+                </div>
               </div>
 
               {listing.nearby.length > 0 && (
@@ -672,9 +679,19 @@ export function ListingPage({ initial }: { initial?: Listing }) {
                 </dl>
 
                 <div className="mt-5 space-y-2.5">
-                  <Button variant="primary" size="lg" className="w-full" onClick={ask}>
-                    Escribir al propietario <ArrowRight className="size-4" />
-                  </Button>
+                  {canWhatsapp ? (
+                    <>
+                      <WhatsAppButton listingId={listing.id} className="w-full" />
+                      <Button variant="outline" size="lg" className="w-full" onClick={ask}>
+                        Escribir por el chat del sitio
+                      </Button>
+                      <p className="text-center text-[13px] text-grafito-600">WhatsApp no necesita cuenta.</p>
+                    </>
+                  ) : (
+                    <Button variant="primary" size="lg" className="w-full" onClick={ask}>
+                      Escribir al propietario <ArrowRight className="size-4" />
+                    </Button>
+                  )}
                 </div>
                 {listing.host && (
                   <div className="mt-4 border-t border-arena-200 pt-3.5">
@@ -727,9 +744,13 @@ export function ListingPage({ initial }: { initial?: Listing }) {
             </span>{" "}
             <span className="text-[14px] text-grafito-600">{priceSuffix(effectiveDuration)}</span>
           </p>
-          <Button variant="primary" onClick={ask}>
-            Escribir
-          </Button>
+          {canWhatsapp ? (
+            <WhatsAppButton listingId={listing.id} size="md" label="WhatsApp" />
+          ) : (
+            <Button variant="primary" onClick={ask}>
+              Escribir
+            </Button>
+          )}
         </div>
       </div>
 

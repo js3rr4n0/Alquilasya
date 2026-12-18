@@ -19,12 +19,13 @@ import type {
   ListingReview,
   PropertyType,
 } from "../data/types";
-import { PROPERTY_LABEL, PROPERTY_TYPES } from "../data/property";
+import { PROPERTY_LABEL, PROPERTY_NOUN, PROPERTY_TYPES } from "../data/property";
 import { DURATIONS, type DurationKey } from "../lib/durations";
 import {
   MAX_PHOTOS,
   MIN_PHOTOS,
   MONTHLY_DURATIONS,
+  normalizeWhatsapp,
   PRICE_PER_M2_WARNING,
   pricePerM2,
   RENT_MAX,
@@ -32,6 +33,7 @@ import {
   rentMessage,
   rentOutOfRange,
   unusualPricePerM2,
+  whatsappMessage,
 } from "../lib/listingRules";
 import { cx, isoDay, m2, money } from "../lib/format";
 import { summaryFrom } from "../lib/summary";
@@ -115,6 +117,8 @@ export function Publish() {
   const [contactName, setContactName] = useState("");
   const [contactWhatsapp, setContactWhatsapp] = useState("");
   const [contactEmail, setContactEmail] = useState("");
+  /** Botón «Escribir por WhatsApp» en la ficha (quien busca no necesita cuenta). */
+  const [showWhatsapp, setShowWhatsapp] = useState(true);
   const [sending, setSending] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   /** Lo que falta en el paso actual al tocar «Siguiente». */
@@ -154,7 +158,7 @@ export function Publish() {
   /* ——— Borrador: nunca se pierde lo que ya se escribió (se guarda en este navegador) ——— */
   const draft = {
     title, type, department, districtId, colonia, point, photos, description, bedroomsText, bathroomsText,
-    contactName, contactWhatsapp, contactEmail, conditions, rules, prices, deposit, includes, availableFrom,
+    contactName, contactWhatsapp, contactEmail, showWhatsapp, conditions, rules, prices, deposit, includes, availableFrom,
     areaText,
   };
   useEffect(() => {
@@ -178,6 +182,7 @@ export function Publish() {
       if (d.contactName) setContactName(d.contactName);
       if (d.contactWhatsapp) setContactWhatsapp(d.contactWhatsapp);
       if (d.contactEmail) setContactEmail(d.contactEmail);
+      if (typeof d.showWhatsapp === "boolean") setShowWhatsapp(d.showWhatsapp);
       if (d.conditions?.length) setConditions(d.conditions);
       if (d.rules) setRules(d.rules);
       if (d.prices) setPrices(d.prices);
@@ -229,7 +234,7 @@ export function Publish() {
       .then(
         (d: {
           listing: Listing;
-          contact: { name: string; whatsapp: string; email: string };
+          contact: { name: string; whatsapp: string; email: string; showWhatsapp?: boolean };
         } | null) => {
           if (!alive) return;
           if (!d) return setEditState("missing");
@@ -259,6 +264,7 @@ export function Publish() {
           setContactName(d.contact.name);
           setContactWhatsapp(d.contact.whatsapp);
           setContactEmail(d.contact.email);
+          setShowWhatsapp(Boolean(d.contact.showWhatsapp));
           setReview(l.review ?? null);
           setEditState("ready");
         },
@@ -337,8 +343,7 @@ export function Publish() {
       if (contactName.trim().length < 2) list.push("Escribe tu nombre de contacto.");
       if (bedroomsText === "") list.push("Indica cuántas habitaciones tiene.");
       if (bathroomsText === "") list.push("Indica cuántos baños tiene.");
-      if (!/^\+?[0-9\s\-]{8,20}$/.test(contactWhatsapp.trim()))
-        list.push("Escribe un WhatsApp válido para avisarte de los mensajes.");
+      if (!normalizeWhatsapp(contactWhatsapp)) list.push(whatsappMessage);
       if (contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
         list.push("Revisa el correo de contacto.");
     }
@@ -469,6 +474,7 @@ export function Publish() {
         name: contactName.trim(),
         whatsapp: contactWhatsapp.trim(),
         email: contactEmail.trim(),
+        showWhatsapp,
       },
     };
 
@@ -833,15 +839,16 @@ export function Publish() {
               <div className="border-t border-arena-200 pt-6">
                 <h3 className="head text-[22px]">Cómo te contactan.</h3>
                 <p className="mt-1.5 text-[15px] leading-snug text-grafito-600">
-                  Tu WhatsApp no aparece en el anuncio ni se muestra a quien te escribe: los mensajes
-                  llegan al chat privado del sitio. Lo usamos solo para avisarte sobre tu anuncio.
+                  Con el botón de WhatsApp, quien vea tu anuncio te escribe directo con un mensaje ya
+                  listo, sin crear cuenta. Tu número no queda escrito en la página. También pueden
+                  escribirte por el chat del sitio.
                 </p>
                 {/* Lo que ya sabemos de la cuenta no se vuelve a preguntar. */}
-                {!editContact && contactName.trim().length >= 2 && /^\+?[0-9\s\-]{8,20}$/.test(contactWhatsapp.trim()) ? (
+                {!editContact && contactName.trim().length >= 2 && normalizeWhatsapp(contactWhatsapp) ? (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-ctl bg-crema-100 px-4 py-3 ring-1 ring-arena-200">
                     <p className="text-[15px] text-grafito-700">
-                      Te escriben como <strong className="font-semibold text-negro">{contactName}</strong> · avisos al{" "}
-                      <strong className="font-semibold tabular-nums text-negro">{contactWhatsapp}</strong>
+                      Te escriben como <strong className="font-semibold text-negro">{contactName}</strong> · WhatsApp{" "}
+                      <strong className="font-semibold tabular-nums text-negro">{normalizeWhatsapp(contactWhatsapp)}</strong>
                     </p>
                     <button type="button" onClick={() => setEditContact(true)} className="text-[14px] font-semibold text-terracota-700 underline underline-offset-4">
                       Cambiar
@@ -861,11 +868,12 @@ export function Publish() {
                     />
                   </label>
                   <label className="block">
-                    <span className="text-[14px] font-medium text-grafito-700">WhatsApp</span>
+                    <span className="text-[14px] font-medium text-grafito-700">WhatsApp (El Salvador)</span>
                     <input
                       type="tel"
+                      inputMode="tel"
                       autoComplete="tel"
-                      placeholder="+503 7000 0000"
+                      placeholder="+503 7123 4567"
                       value={contactWhatsapp}
                       onChange={(e) => setContactWhatsapp(e.target.value)}
                       className={fieldClass}
@@ -885,6 +893,21 @@ export function Publish() {
                   </label>
                 </div>
                 )}
+                <label data-campo="mostrar-whatsapp" className="mt-4 flex cursor-pointer items-start gap-3 rounded-ctl bg-crema-100 px-4 py-3 ring-1 ring-arena-200">
+                  <input
+                    type="checkbox"
+                    checked={showWhatsapp}
+                    onChange={(e) => setShowWhatsapp(e.target.checked)}
+                    className="mt-1 size-4 accent-negro"
+                  />
+                  <span>
+                    <span className="block text-[15px] font-semibold text-negro">Mostrar botón de WhatsApp</span>
+                    <span className="block text-[14px] text-grafito-600">
+                      Te escriben: «¡Hola! Vi tu {PROPERTY_NOUN[type]} en {district?.name ?? "tu distrito"} en AlquilasYa y me
+                      interesa…». Si lo apagas, solo te contactan por el chat.
+                    </span>
+                  </span>
+                </label>
               </div>
             </div>
 
