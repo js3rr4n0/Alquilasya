@@ -8,7 +8,7 @@
 import { DEPARTMENTS, DISTRICTS, MUNICIPALITIES } from "./geo.mjs";
 
 /** Súbelo al cambiar el esquema: el servidor vuelve a aplicarlo una vez. */
-export const SCHEMA_VERSION = 17;
+export const SCHEMA_VERSION = 18;
 
 const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const rows = (list, each) => list.map((item) => `(${each(item).join(", ")})`).join(",\n    ");
@@ -313,6 +313,12 @@ export const SCHEMA = [
     at             TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS admin_actions_at_idx ON admin_actions (at DESC)`,
+
+  // v18: nombres de distritos corregidos (San Cristóbal, Bolívar, Juayúa, San Luis La Herradura…).
+  // Los anuncios guardan el nombre del distrito: se copia el nombre corregido.
+  // Revertir: no hace falta (solo corrige ortografía; el id del distrito no cambia).
+  `UPDATE listings l SET zone = d.name, data = jsonb_set(l.data, '{zone}', to_jsonb(d.name::text))
+     FROM districts d WHERE l.district_id = d.id AND l.zone IS DISTINCT FROM d.name`,
 
   `INSERT INTO schema_meta (id, version) VALUES (true, ${SCHEMA_VERSION})
    ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,
