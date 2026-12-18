@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, Container, Segmented } from "../components/ui";
+import { Badge, Button, ButtonLink, Container, Segmented } from "../components/ui";
 import { Link } from "../lib/router";
 import { useStore } from "../lib/store";
 import { AdminAnalytics } from "./AdminAnalytics";
@@ -105,9 +105,14 @@ export function Admin() {
           <p className="label text-terracota-700">Administración</p>
           <h1 className="head mt-2 text-[34px]">Sala de control.</h1>
         </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={busy}>
-          Actualizar
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink to="/admin/anuncios" variant="ink" size="sm">
+            Administrar anuncios
+          </ButtonLink>
+          <Button variant="outline" size="sm" onClick={load} disabled={busy}>
+            Actualizar
+          </Button>
+        </div>
       </div>
 
       <Segmented

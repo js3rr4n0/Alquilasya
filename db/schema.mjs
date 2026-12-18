@@ -8,7 +8,7 @@
 import { DEPARTMENTS, DISTRICTS, MUNICIPALITIES } from "./geo.mjs";
 
 /** Súbelo al cambiar el esquema: el servidor vuelve a aplicarlo una vez. */
-export const SCHEMA_VERSION = 16;
+export const SCHEMA_VERSION = 17;
 
 const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const rows = (list, each) => list.map((item) => `(${each(item).join(", ")})`).join(",\n    ");
@@ -300,6 +300,19 @@ export const SCHEMA = [
     at          TIMESTAMPTZ NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS contact_clicks_listing_idx ON contact_clicks (listing_id, at DESC)`,
+
+  // v17: borrado lógico de anuncios desde el admin (reversible) y registro de cada acción del admin.
+  // Revertir: DROP TABLE admin_actions; ALTER TABLE listings DROP COLUMN deleted_at;
+  `ALTER TABLE listings ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ`,
+  `CREATE TABLE IF NOT EXISTS admin_actions (
+    id             BIGSERIAL PRIMARY KEY,
+    admin_email    TEXT NOT NULL,
+    listing_id     TEXT NOT NULL,
+    listing_title  TEXT,
+    action         TEXT NOT NULL,
+    at             TIMESTAMPTZ NOT NULL DEFAULT now()
+  )`,
+  `CREATE INDEX IF NOT EXISTS admin_actions_at_idx ON admin_actions (at DESC)`,
 
   `INSERT INTO schema_meta (id, version) VALUES (true, ${SCHEMA_VERSION})
    ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,

@@ -26,7 +26,7 @@ async function guard(user: User) {
 /** Primer mensaje sobre un anuncio (o uno más, si la conversación ya existía). */
 export async function startConversation(user: User, input: z.infer<typeof startInput>) {
   const listings = await query<{ user_id: string | null; title: string; status: string }>(
-    "SELECT user_id::text AS user_id, title, status FROM listings WHERE id = $1",
+    "SELECT user_id::text AS user_id, title, status FROM listings WHERE id = $1 AND deleted_at IS NULL",
     [input.listingId],
   );
   const listing = listings[0];

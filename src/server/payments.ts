@@ -43,7 +43,7 @@ export async function startPayment(user: { id: string; email: string }, listingI
   if (!plan) throw new AuthError("Ese plan no existe.", 400);
 
   const [listing] = await query<{ id: string; title: string; status: string; review_reason: string | null }>(
-    "SELECT id, title, status, review_reason FROM listings WHERE id = $1 AND user_id = $2",
+    "SELECT id, title, status, review_reason FROM listings WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL",
     [listingId, user.id],
   );
   if (!listing) throw new AuthError("No encontramos ese anuncio en tu cuenta.", 404);

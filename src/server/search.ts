@@ -56,7 +56,8 @@ function where(p: SearchParams) {
   const price = "NULLIF(l.data->'prices'->>$1, '')::numeric";
   // `$1` se nombra siempre, aunque ningún filtro use el precio: Postgres
   // rechaza parámetros enviados que la consulta no usa.
-  const parts = ["l.status = 'publicada'", "$1::text IS NOT NULL"];
+  // Lo borrado por el admin no aparece nunca, aunque su estado siga siendo «publicada».
+  const parts = ["l.status = 'publicada'", "l.deleted_at IS NULL", "$1::text IS NOT NULL"];
 
   const place = parseZone(p.zona);
   if (place?.district) parts.push(`l.district_id = ${add(place.district.id)}`);

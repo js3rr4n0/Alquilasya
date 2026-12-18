@@ -59,7 +59,7 @@ export async function listPublishedIn(place: { districtId?: number; department?:
   const rows = await query<ListingRow>(
     `SELECT id, status, data, contact_name, published_at, created_at, (featured_until > now()) IS TRUE AS promoted
        FROM listings
-      WHERE status = 'publicada'
+      WHERE status = 'publicada' AND deleted_at IS NULL
         AND ($1::int IS NULL OR district_id = $1)
         AND ($2::text IS NULL OR region = $2)
       ORDER BY (featured_until > now()) IS TRUE DESC, complete DESC, published_at DESC NULLS LAST
@@ -76,7 +76,7 @@ export async function listPublishedIn(place: { districtId?: number; department?:
 /** Lo mínimo de cada publicado, para el sitemap y para saber qué zonas tienen oferta. */
 export async function publishedIndex() {
   return query<{ id: string; district_id: number | null; region: string; updated_at: string }>(
-    `SELECT id, district_id, region, updated_at FROM listings WHERE status = 'publicada'
+    `SELECT id, district_id, region, updated_at FROM listings WHERE status = 'publicada' AND deleted_at IS NULL
       ORDER BY updated_at DESC LIMIT 5000`,
   );
 }
@@ -96,21 +96,25 @@ export async function getListing(
       host_founder: boolean | null;
       host_listings: number | null;
       show_whatsapp: boolean;
+      deleted: boolean;
     }
   >(
     `SELECT l.id, l.status, l.data, l.contact_name, l.published_at, l.created_at, l.user_id::text AS user_id,
             (l.featured_until > now()) IS TRUE AS promoted, l.review_reason, l.show_whatsapp,
+            (l.deleted_at IS NOT NULL) AS deleted,
             -- Solo mes y año (hora de El Salvador): es lo único que se muestra.
             to_char(u.created_at AT TIME ZONE 'America/El_Salvador', 'YYYY-MM') AS host_month,
             (u.email_verified_at IS NOT NULL) AS host_verified,
             (u.created_at < $2) AS host_founder,
-            (SELECT count(*)::int FROM listings o WHERE o.user_id = l.user_id AND o.status = 'publicada') AS host_listings
+            (SELECT count(*)::int FROM listings o WHERE o.user_id = l.user_id AND o.status = 'publicada' AND o.deleted_at IS NULL) AS host_listings
        FROM listings l LEFT JOIN users u ON u.id = l.user_id
       WHERE l.id = $1`,
     [id, FOUNDER_UNTIL],
   );
   const row = rows[0];
   if (!row) return null;
+  // Borrado por el admin: para todos los demás (también su dueño) es como si no existiera (404).
+  if (row.deleted && !admin) return null;
   const mine = Boolean(userId) && userId === row.user_id;
   // Lo no publicado lo ve su dueño; el admin también, para poder revisarlo.
   if (row.status !== "publicada" && !mine && !admin) return null;
@@ -269,7 +273,7 @@ export async function updateListing(
   editor: { id: string; email: string; admin?: boolean },
 ) {
   const [stored] = await query<{ data: Listing }>(
-    "SELECT data FROM listings WHERE id = $1 AND (user_id = $2 OR $3)",
+    "SELECT data FROM listings WHERE id = $1 AND ((user_id = $2 AND deleted_at IS NULL) OR $3)",
     [id, editor.id, Boolean(editor.admin)],
   );
   if (!stored) return null;
@@ -319,7 +323,7 @@ export async function getListingForEdit(id: string, userId: string, admin = fals
     show_whatsapp: boolean;
   }>(
     `SELECT data, status, contact_name, contact_whatsapp, contact_email, review_reason, show_whatsapp
-       FROM listings WHERE id = $1 AND (user_id = $2 OR $3)`,
+       FROM listings WHERE id = $1 AND ((user_id = $2 AND deleted_at IS NULL) OR $3)`,
     [id, userId, admin],
   );
   const row = rows[0];
@@ -348,7 +352,7 @@ export async function accountOverview(userId: string) {
   const rows = await query<{ status: string; review_reason: string | null; data: Listing | null }>(
     `SELECT id, status, title, type, zone, region, price_month, created_at, published_at, edited_at, featured_until, review_reason,
             CASE WHEN status = 'pendiente' AND review_reason IS NOT NULL THEN data END AS data
-       FROM listings WHERE user_id = $1 ORDER BY created_at DESC`,
+       FROM listings WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at DESC`,
     [userId],
   );
   // Para cada anuncio en revisión, el campo exacto donde se corrige (botón «Corregir»).
@@ -368,7 +372,7 @@ export async function accountOverview(userId: string) {
 export async function ownerAction(userId: string, id: string, action: "pausar" | "reactivar" | "borrar") {
   if (action === "borrar") {
     const rows = await query<{ id: string }>(
-      "DELETE FROM listings WHERE id = $1 AND user_id = $2 RETURNING id",
+      "DELETE FROM listings WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL RETURNING id",
       [id, userId],
     );
     return Boolean(rows[0]);
@@ -376,10 +380,10 @@ export async function ownerAction(userId: string, id: string, action: "pausar" |
   const rows = await query<{ id: string }>(
     action === "pausar"
       ? `UPDATE listings SET status = 'pausada', updated_at = now()
-          WHERE id = $1 AND user_id = $2 AND status = 'publicada' RETURNING id`
+          WHERE id = $1 AND user_id = $2 AND status = 'publicada' AND deleted_at IS NULL RETURNING id`
       : `UPDATE listings SET status = CASE WHEN review_reason IS NULL THEN 'publicada' ELSE 'pendiente' END,
                 updated_at = now()
-          WHERE id = $1 AND user_id = $2 AND status = 'pausada' RETURNING id`,
+          WHERE id = $1 AND user_id = $2 AND status = 'pausada' AND deleted_at IS NULL RETURNING id`,
     [id, userId],
   );
   return Boolean(rows[0]);
@@ -412,7 +416,7 @@ export async function adminOverview() {
         (SELECT count(*)::int FROM users WHERE email_verified_at IS NOT NULL) AS users_verified,
         (SELECT count(*)::int FROM users WHERE created_at > now() - interval '7 days') AS users_week,
         (SELECT count(*)::int FROM listings) AS listings,
-        (SELECT count(*)::int FROM listings WHERE status = 'publicada') AS listings_published,
+        (SELECT count(*)::int FROM listings WHERE status = 'publicada' AND deleted_at IS NULL) AS listings_published,
         (SELECT count(*)::int FROM listings WHERE status = 'pendiente') AS listings_pending,
         (SELECT count(*)::int FROM listings WHERE created_at > now() - interval '7 days') AS listings_week,
         (SELECT count(*)::int FROM conversations) AS conversations,
@@ -470,7 +474,7 @@ export async function setFeatured(id: string, days: number) {
 export async function whatsappLink(id: string): Promise<string | null> {
   const [row] = await query<{ type: PropertyType; zone: string; contact_whatsapp: string }>(
     `SELECT type, zone, contact_whatsapp FROM listings
-      WHERE id = $1 AND status = 'publicada' AND show_whatsapp`,
+      WHERE id = $1 AND status = 'publicada' AND show_whatsapp AND deleted_at IS NULL`,
     [id],
   );
   const phone = row && normalizeWhatsapp(row.contact_whatsapp);

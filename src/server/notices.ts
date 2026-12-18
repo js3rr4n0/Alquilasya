@@ -11,7 +11,7 @@ export async function sendDailyNotices() {
   const rows = await query<{ id: string; title: string; featured_until: string; email: string }>(
     `UPDATE listings l SET featured_notice_for = l.featured_until
        FROM users u
-      WHERE u.id = l.user_id AND u.email_notices AND l.status = 'publicada'
+      WHERE u.id = l.user_id AND u.email_notices AND l.status = 'publicada' AND l.deleted_at IS NULL
         AND l.featured_until > now() AND l.featured_until <= now() + interval '2 days'
         AND l.featured_notice_for IS DISTINCT FROM l.featured_until
         -- Un destacado de 1 día recién pagado no necesita «vence pronto».
