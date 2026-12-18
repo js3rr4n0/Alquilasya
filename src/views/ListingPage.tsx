@@ -14,7 +14,7 @@ import { ShareButton } from "../components/ShareButton";
 import { abs } from "../lib/site";
 import { DurationPicker } from "../components/DurationPicker";
 import { PlanExplorer } from "../components/FloorPlan";
-import { ListingCard, roomsLabel, SaveButton, spaceCount } from "../components/ListingCard";
+import { CompleteBadge, ListingCard, roomsLabel, SaveButton, spaceCount } from "../components/ListingCard";
 import {
   Avatar,
   Badge,
@@ -107,10 +107,14 @@ export function ListingPage({ initial }: { initial?: Listing }) {
 
   const allPhotos = useMemo(() => {
     if (!listing) return [];
-    const list: { src: string; caption: string }[] = listing.cover
-      ? [{ src: listing.cover, caption: `${listing.title} · foto principal` }]
-      : [];
-    const seen = new Set([listing.cover]);
+    const list: { src: string; caption: string }[] = [];
+    const seen = new Set<string>();
+    // Galería general (la primera es la portada); en anuncios viejos, solo la portada.
+    for (const [i, src] of (listing.photos?.length ? listing.photos : listing.cover ? [listing.cover] : []).entries()) {
+      if (seen.has(src)) continue;
+      seen.add(src);
+      list.push({ src, caption: i === 0 ? `${listing.title} · portada` : `${listing.title} · foto ${i + 1}` });
+    }
     for (const f of listing.floors) {
       for (const r of f.rooms) {
         for (const p of r.photos) {
@@ -169,6 +173,12 @@ export function ListingPage({ initial }: { initial?: Listing }) {
   const effectiveStart = startDate < minAvail ? minAvail : startDate;
   const end = endDate(effectiveStart, effectiveDuration);
   const conflict = overlapsBooked(effectiveStart, effectiveDuration, listing.booked);
+
+  // Numeración de secciones: se salta las que el anuncio no tiene (p. ej. el plano).
+  let sec = 0;
+  const nextSec = () => String(++sec).padStart(2, "0");
+  /** Anuncio viejo con plano por espacios: se conserva y se sigue mostrando. */
+  const legacyPlan = listing.floors.some((f) => f.rooms.length > 0);
 
   const ask = () => {
     send("contacto_abierto", { props: { anuncio: listing!.id } });
@@ -287,7 +297,8 @@ export function ListingPage({ initial }: { initial?: Listing }) {
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[14px] text-grafito-600">
-            {plural(allPhotos.length, "foto", "fotos")} · {spaceCount(listing)} espacios en el plano
+            {plural(allPhotos.length, "foto", "fotos")}
+            {legacyPlan && ` · ${spaceCount(listing)} espacios en el plano`}
           </p>
           <div className="flex items-center gap-2">
             {allPhotos.length > 0 && (
@@ -323,6 +334,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
                 <span aria-hidden>★</span> Destacado · Anuncio
               </span>
             )}
+            {listing.complete && <CompleteBadge />}
             {listing.isNew && <Badge tone="ink">Tu anuncio</Badge>}
           </div>
 
@@ -349,7 +361,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
           <div className="min-w-0 space-y-12">
             {/* Description */}
             <section aria-labelledby="resumen-h">
-              <Eyebrow index="01">En pocas palabras</Eyebrow>
+              <Eyebrow index={nextSec()}>En pocas palabras</Eyebrow>
               <h2
                 id="resumen-h"
                 className="serif-text mt-3 text-[26px] leading-snug sm:text-[30px]"
@@ -363,9 +375,10 @@ export function ListingPage({ initial }: { initial?: Listing }) {
               )}
             </section>
 
-            {/* Interactive floor plan */}
+            {/* Plano interactivo: solo anuncios viejos que ya lo tenían. */}
+            {legacyPlan && (
             <section aria-labelledby="plano-h" className="border-t border-piedra-250/80 pt-10">
-              <Eyebrow index="02">El plano y cada espacio</Eyebrow>
+              <Eyebrow index={nextSec()}>El plano y cada espacio</Eyebrow>
               <h2 id="plano-h" className="head mt-2 text-[28px] sm:text-[34px]">
                 Toca un cuarto para ver sus fotos y metros.
               </h2>
@@ -376,6 +389,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
                 className="mt-6 [&>div:last-child]:max-w-[640px]"
               />
             </section>
+            )}
 
             {/* All 11 conditions */}
             <section
@@ -384,7 +398,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
             >
               <div className="flex flex-wrap items-end justify-between gap-4">
                 <div>
-                  <Eyebrow index="03">Las once condiciones · Toca una para ver el detalle</Eyebrow>
+                  <Eyebrow index={nextSec()}>Las once condiciones · Toca una para ver el detalle</Eyebrow>
                   <h2 id="condiciones-h" className="head mt-2 text-[28px] sm:text-[34px]">
                     Lo que sí y lo que no.
                   </h2>
@@ -400,7 +414,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
               className="grid gap-10 border-t border-piedra-250/80 pt-12 md:grid-cols-2"
             >
               <div>
-                <Eyebrow index="04">Reglas de convivencia</Eyebrow>
+                <Eyebrow index={nextSec()}>Reglas de convivencia</Eyebrow>
                 <h2 id="reglas-h" className="head mt-3 text-[26px]">
                   Para vivir en paz.
                 </h2>
@@ -418,7 +432,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
               </div>
 
               <div>
-                <Eyebrow index="05">Qué incluye el total</Eyebrow>
+                <Eyebrow index={nextSec()}>Qué incluye el total</Eyebrow>
                 <h2 className="head mt-3 text-[26px]">Lo que va dentro y lo que no.</h2>
                 <ul className="mt-5 divide-y divide-piedra-250/80 border-y border-piedra-250/80 text-[15px]">
                   {listing.includes.map((inc) => (
@@ -445,7 +459,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
 
             {/* Prices across all 5 durations */}
             <section aria-labelledby="plazos-h" className="border-t border-piedra-250/80 pt-12">
-              <Eyebrow index="06">Precios por duración</Eyebrow>
+              <Eyebrow index={nextSec()}>Precios por duración</Eyebrow>
               <h2 id="plazos-h" className="head mt-3 text-[32px]">
                 Cuánto cuesta según el tiempo.
               </h2>
@@ -510,7 +524,7 @@ export function ListingPage({ initial }: { initial?: Listing }) {
 
             {/* Owner */}
             <section aria-labelledby="dueno-h" className="border-t border-piedra-250/80 pt-12">
-              <Eyebrow index="07">Quién alquila</Eyebrow>
+              <Eyebrow index={nextSec()}>Quién alquila</Eyebrow>
               <div className="mt-4 flex flex-wrap items-center justify-between gap-5 rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-7">
                 <div className="flex min-w-0 items-center gap-4">
                   <Avatar name={ownerName} size={56} />

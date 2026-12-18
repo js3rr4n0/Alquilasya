@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { Link, useNavigate, useSearchParams } from "@/lib/router";
 import { ConditionsSheet } from "../components/ConditionsSheet";
 import { PlanExplorer } from "../components/FloorPlan";
-import { PlanEditor } from "../components/PlanEditor";
 import { Button, buttonClass, Container, Eyebrow, Folio, Segmented } from "../components/ui";
 import { fieldClass } from "../components/WaitlistForm";
 import { CONDITION_ORDER, CONDITIONS } from "../data/conditions";
@@ -23,6 +22,8 @@ import type {
 import { PROPERTY_LABEL, PROPERTY_TYPES } from "../data/property";
 import { DURATIONS, type DurationKey } from "../lib/durations";
 import {
+  MAX_PHOTOS,
+  MIN_PHOTOS,
   MONTHLY_DURATIONS,
   PRICE_PER_M2_WARNING,
   pricePerM2,
@@ -44,7 +45,8 @@ type StepKey = "datos" | "plano" | "condiciones" | "precios" | "revisar";
 
 const STEPS: { key: StepKey; n: string; label: string }[] = [
   { key: "datos", n: "01", label: "Datos básicos" },
-  { key: "plano", n: "02", label: "Plano y fotos" },
+  // La clave sigue siendo «plano» (enlaces y «Corregir» viejos); el paso ahora es de fotos.
+  { key: "plano", n: "02", label: "Fotos" },
   { key: "condiciones", n: "03", label: "Condiciones y reglas" },
   { key: "precios", n: "04", label: "Plazos y precios" },
   { key: "revisar", n: "05", label: "Revisar y enviar" },
@@ -69,11 +71,6 @@ const DESCRIPTION_TOPICS: [string, string][] = [
   ["Estado del inmueble", "Estado: "],
   ["Contrato y requisitos", "Contrato y requisitos: "],
 ];
-
-/** Sin cuartos de ejemplo: lo publicado lo dice el dueño, nada inventado por defecto. */
-function starterFloors(): Floor[] {
-  return [{ id: "pb", name: "Planta única", width: 10, height: 8, rooms: [] }];
-}
 
 /** Las once condiciones empiezan sin responder (value vacío = sin responder). */
 function starterConditions(): Condition[] {
@@ -107,8 +104,13 @@ export function Publish() {
   const [districtId, setDistrictId] = useState(0);
   const [colonia, setColonia] = useState("");
   const [point, setPoint] = useState<{ lat: number; lng: number } | null>(null);
-  const [cover, setCover] = useState("");
-  const [coverBusy, setCoverBusy] = useState(false);
+  /** Fotos generales; la primera es la portada. */
+  const [photos, setPhotos] = useState<string[]>([]);
+  /** Cuántas fotos se están subiendo ahora. */
+  const [uploading, setUploading] = useState(0);
+  /** Habitaciones y baños: antes salían del plano; ahora los dice el dueño. */
+  const [bedroomsText, setBedroomsText] = useState("");
+  const [bathroomsText, setBathroomsText] = useState("");
   const [description, setDescription] = useState("");
   const [contactName, setContactName] = useState("");
   const [contactWhatsapp, setContactWhatsapp] = useState("");
@@ -133,7 +135,8 @@ export function Publish() {
     setContactWhatsapp((v) => v || (user.whatsapp ?? ""));
     setContactEmail((v) => v || user.email);
   }, [user]);
-  const [floors, setFloors] = useState<Floor[]>(starterFloors);
+  /** Plano de un anuncio viejo: se conserva y se muestra, pero ya no se edita. */
+  const [floors, setFloors] = useState<Floor[]>([]);
   const [conditions, setConditions] = useState<Condition[]>(starterConditions);
   const [rules, setRules] = useState<string[]>([]);
   const [newRule, setNewRule] = useState("");
@@ -150,8 +153,8 @@ export function Publish() {
 
   /* ——— Borrador: nunca se pierde lo que ya se escribió (se guarda en este navegador) ——— */
   const draft = {
-    title, type, department, districtId, colonia, point, cover, description,
-    contactName, contactWhatsapp, contactEmail, floors, conditions, rules, prices, deposit, includes, availableFrom,
+    title, type, department, districtId, colonia, point, photos, description, bedroomsText, bathroomsText,
+    contactName, contactWhatsapp, contactEmail, conditions, rules, prices, deposit, includes, availableFrom,
     areaText,
   };
   useEffect(() => {
@@ -159,19 +162,22 @@ export function Publish() {
     try {
       const raw = localStorage.getItem(DRAFT_KEY);
       if (!raw) return;
-      const d = JSON.parse(raw) as Partial<typeof draft> & { savedAt?: string };
+      const d = JSON.parse(raw) as Partial<typeof draft> & { savedAt?: string; cover?: string };
       if (d.title !== undefined) setTitle(d.title);
       if (d.type) setType(d.type);
       if (d.department) setDepartment(d.department);
       if (d.districtId) setDistrictId(d.districtId);
       if (d.colonia !== undefined) setColonia(d.colonia);
       if (d.point !== undefined) setPoint(d.point);
-      if (d.cover !== undefined) setCover(d.cover);
+      // Borradores de antes guardaban solo la foto principal.
+      if (d.photos?.length) setPhotos(d.photos);
+      else if (d.cover) setPhotos([d.cover]);
+      if (d.bedroomsText !== undefined) setBedroomsText(d.bedroomsText);
+      if (d.bathroomsText !== undefined) setBathroomsText(d.bathroomsText);
       if (d.description !== undefined) setDescription(d.description);
       if (d.contactName) setContactName(d.contactName);
       if (d.contactWhatsapp) setContactWhatsapp(d.contactWhatsapp);
       if (d.contactEmail) setContactEmail(d.contactEmail);
-      if (d.floors?.length) setFloors(d.floors);
       if (d.conditions?.length) setConditions(d.conditions);
       if (d.rules) setRules(d.rules);
       if (d.prices) setPrices(d.prices);
@@ -237,7 +243,10 @@ export function Publish() {
           }
           setColonia(l.colonia ?? "");
           setPoint({ lat: l.lat, lng: l.lng });
-          setCover(l.cover);
+          // Anuncios viejos no tienen galería: su foto principal pasa a ser la primera.
+          setPhotos(l.photos?.length ? l.photos : l.cover ? [l.cover] : []);
+          setBedroomsText(String(l.bedrooms));
+          setBathroomsText(String(l.bathrooms));
           setDescription(l.description);
           setFloors(l.floors);
           setConditions(l.conditions);
@@ -266,9 +275,10 @@ export function Publish() {
     if (!field) window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  const allRooms = floors.flatMap((f) => f.rooms);
-  const bedrooms = allRooms.filter((r) => r.type === "dormitorio").length;
-  const bathrooms = Math.max(1, allRooms.filter((r) => r.type === "bano").length);
+  /** Anuncio viejo con plano: se le conserva, y no se le exigen las 4 fotos generales. */
+  const legacyPlan = floors.some((f) => f.rooms.length > 0);
+  const bedrooms = Number(bedroomsText);
+  const bathrooms = Number(bathroomsText);
   const areaNumber = Number(areaText.replace(",", "."));
   /** Área declarada, o null si la dejó vacía. */
   const area = areaText.trim() && Number.isFinite(areaNumber) && areaNumber > 0 ? areaNumber : null;
@@ -294,16 +304,25 @@ export function Publish() {
     });
   }
 
-  async function onCover(file: File | undefined) {
-    if (!file) return;
-    setCoverBusy(true);
-    try {
-      setCover(await uploadPhoto(file));
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "No se pudo subir la foto.");
-    } finally {
-      setCoverBusy(false);
-    }
+  /** Sube varias fotos a la vez; se agregan en el orden en que se eligieron. */
+  async function onPhotos(files: FileList | null) {
+    if (!files?.length) return;
+    const room = MAX_PHOTOS - photos.length;
+    const list = Array.from(files).slice(0, Math.max(0, room));
+    if (files.length > list.length) toast(`Puedes tener hasta ${MAX_PHOTOS} fotos.`);
+    if (!list.length) return;
+    setUploading((n) => n + list.length);
+    const results = await Promise.allSettled(
+      list.map((f) => uploadPhoto(f).finally(() => setUploading((n) => n - 1))),
+    );
+    const urls = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected");
+    if (failed) toast.error(failed.reason instanceof Error ? failed.reason.message : "Una foto no se pudo subir.");
+    if (urls.length) setPhotos((p) => [...p, ...urls].slice(0, MAX_PHOTOS));
+  }
+
+  function makeCover(i: number) {
+    setPhotos((p) => [p[i], ...p.filter((_, idx) => idx !== i)]);
   }
 
   const district = getDistrict(districtId);
@@ -316,14 +335,17 @@ export function Publish() {
       if (title.trim().length < 3) list.push("Ponle un título al anuncio.");
       if (!district) list.push("Elige el distrito donde está la propiedad.");
       if (contactName.trim().length < 2) list.push("Escribe tu nombre de contacto.");
+      if (bedroomsText === "") list.push("Indica cuántas habitaciones tiene.");
+      if (bathroomsText === "") list.push("Indica cuántos baños tiene.");
       if (!/^\+?[0-9\s\-]{8,20}$/.test(contactWhatsapp.trim()))
         list.push("Escribe un WhatsApp válido para avisarte de los mensajes.");
       if (contactEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim()))
         list.push("Revisa el correo de contacto.");
     }
-    if (k === "plano" && !floors.some((f) => f.rooms.length > 0)) {
-      list.push("Agrega al menos un espacio (sala, cuarto, baño…).");
+    if (k === "plano" && !legacyPlan && photos.length < MIN_PHOTOS) {
+      list.push(`Sube al menos ${MIN_PHOTOS} fotos de la propiedad (llevas ${photos.length}).`);
     }
+    if (k === "plano" && uploading > 0) list.push("Espera a que terminen de subirse las fotos.");
     if (k === "condiciones") {
       const pending = conditions.filter((c) => !c.value.trim()).length;
       if (pending) list.push(`Responde las condiciones que faltan (${pending} de ${conditions.length}).`);
@@ -427,7 +449,10 @@ export function Publish() {
       colonia: colonia.trim() || undefined,
       lat: at.lat,
       lng: at.lng,
-      cover: clean(cover) ? cover : "",
+      photos: photos.filter(clean),
+      cover: photos.filter(clean)[0] ?? "",
+      bedrooms,
+      bathrooms,
       // El resumen corto lo arma el servidor con la descripción.
       summary: "",
       description: description.trim(),
@@ -437,16 +462,7 @@ export function Publish() {
       includes: includes.filter((i) => i.label.trim()),
       conditions: conditions.map((c) => ({ ...c, detail: c.detail?.trim() || undefined })),
       rules,
-      floors: floors.map((f) => ({
-        ...f,
-        rooms: f.rooms.map((r) => ({
-          ...r,
-          photos: r.photos.filter(clean),
-          view: r.view
-            ? { label: r.view.label, photo: r.view.photo && clean(r.view.photo) ? r.view.photo : undefined }
-            : undefined,
-        })),
-      })),
+      // El plano no se envía: el servidor conserva el que ya tenía el anuncio (si tenía).
       availableFrom,
       plan: "gratis",
       contact: {
@@ -538,7 +554,7 @@ export function Publish() {
                   </>
                 ) : (
                   <>
-                    Arma el plano, responde las condiciones y{" "}
+                    Sube tus fotos, responde las condiciones y{" "}
                     <em className="text-terracota-300">listo.</em>
                   </>
                 )}
@@ -684,22 +700,6 @@ export function Publish() {
                       </option>
                     ))}
                   </select>
-                </label>
-
-                <label className="block" data-campo="area">
-                  <span className="text-[14px] font-medium text-grafito-700">Área en m² (opcional)</span>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    value={areaText}
-                    maxLength={8}
-                    placeholder="Si no la sabes, déjala vacía"
-                    onChange={(e) => {
-                      setAreaText(e.target.value.replace(/[^0-9.,]/g, ""));
-                      setPriceConfirmed(false);
-                    }}
-                    className={fieldClass}
-                  />
                 </label>
 
                 <label className="block">
@@ -888,66 +888,144 @@ export function Publish() {
               </div>
             </div>
 
-            <div className="rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8">
-              <div className="flex items-center justify-between">
-                <Eyebrow>Foto principal</Eyebrow>
-                <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[14px] font-semibold text-terracota-700 underline underline-offset-4">
-                  {coverBusy ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : (
-                    <ImagePlus className="size-4" />
-                  )}
-                  {coverBusy ? "Subiendo…" : "Subir la mía"}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    disabled={coverBusy}
-                    onChange={(e) => {
-                      onCover(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                    className="sr-only"
-                  />
+            <div className="h-fit space-y-5 rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8">
+              <Eyebrow>La propiedad</Eyebrow>
+              <div className="grid grid-cols-2 gap-4">
+                <label className="block" data-campo="habitaciones">
+                  <span className="text-[14px] font-medium text-grafito-700">Habitaciones</span>
+                  <select value={bedroomsText} onChange={(e) => setBedroomsText(e.target.value)} className={fieldClass}>
+                    <option value="" disabled>
+                      Elige
+                    </option>
+                    <option value="0">Ninguna (un solo ambiente)</option>
+                    {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block" data-campo="banos">
+                  <span className="text-[14px] font-medium text-grafito-700">Baños</span>
+                  <select value={bathroomsText} onChange={(e) => setBathroomsText(e.target.value)} className={fieldClass}>
+                    <option value="" disabled>
+                      Elige
+                    </option>
+                    {[1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6].map((n) => (
+                      <option key={n} value={n}>
+                        {String(n).replace(".", ",")}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
-              <p className="mt-1 text-[14px] text-grafito-600">
-                Una foto real de tu propiedad, sin texto ni filtros encima.
-              </p>
-              <div className="mt-4 aspect-[4/3] overflow-hidden rounded-card bg-arena-200">
-                <img src={photoUrl(cover, 900, 675)} alt="" className="size-full object-cover" />
-              </div>
-              {cover && (
-                <button
-                  type="button"
-                  onClick={() => setCover("")}
-                  className="mt-3 text-[14px] font-medium text-grafito-600 underline underline-offset-4"
-                >
-                  Quitar foto
-                </button>
-              )}
+              <label className="block" data-campo="area">
+                <span className="text-[14px] font-medium text-grafito-700">Área en m² (opcional)</span>
+                <span className="mt-0.5 block text-[14px] text-grafito-600">
+                  Escríbela solo si la sabes. Si no, déjala vacía y la ficha no la mostrará.
+                </span>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={areaText}
+                  maxLength={8}
+                  placeholder="Ej.: 85"
+                  onChange={(e) => {
+                    setAreaText(e.target.value.replace(/[^0-9.,]/g, ""));
+                    setPriceConfirmed(false);
+                  }}
+                  className={fieldClass}
+                />
+              </label>
             </div>
           </div>
         )}
 
-        {/* ——— STEP 2: FLOOR PLAN EDITOR ——— */}
+        {/* ——— PASO 2: FOTOS ——— */}
         {step === "plano" && (
-          <div>
-            <div className="mb-6">
-              <Eyebrow index="02">El plano de la casa</Eyebrow>
-              <h2 className="head mt-2 text-[28px] sm:text-[32px]">
-                <span className="lg:hidden">Agrega cada espacio con sus metros y fotos.</span>
-                <span className="hidden lg:inline">Arrastra cada espacio, pon sus metros y sube sus fotos.</span>
-              </h2>
+          <div className="space-y-8">
+            <div data-campo="fotos" className="rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8">
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <Eyebrow index="02">Fotos</Eyebrow>
+                  <h2 className="head mt-2 text-[28px] sm:text-[32px]">Muestra la propiedad como es.</h2>
+                  <p className="mt-1.5 max-w-[60ch] text-[15px] text-grafito-700">
+                    {legacyPlan
+                      ? "Puedes agregar fotos generales; las de cada espacio del plano se conservan."
+                      : `Sube al menos ${MIN_PHOTOS}: fachada, sala, cocina, cuartos y baño. Fotos reales, sin texto ni filtros.`}{" "}
+                    La primera es la portada.
+                  </p>
+                </div>
+                <p className={cx("text-[15px] font-semibold tabular-nums", photos.length >= MIN_PHOTOS || legacyPlan ? "text-exito" : "text-aviso")}>
+                  {photos.length} {photos.length === 1 ? "foto" : "fotos"}
+                  {!legacyPlan && photos.length < MIN_PHOTOS && ` · faltan ${MIN_PHOTOS - photos.length}`}
+                </p>
+              </div>
+
+              <ul className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                {photos.map((src, i) => (
+                  <li key={src} className="group relative aspect-[4/3] overflow-hidden rounded-ctl bg-arena-200">
+                    <img src={photoUrl(src, 480, 360)} alt={`Foto ${i + 1}`} className="size-full object-cover" />
+                    {i === 0 ? (
+                      <span className="absolute left-2 top-2 rounded-[3px] bg-negro px-2 py-0.5 text-[13px] font-semibold text-crema-100">
+                        Portada
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => makeCover(i)}
+                        className="absolute left-2 top-2 rounded-[3px] bg-crema-050/90 px-2 py-0.5 text-[13px] font-semibold text-negro ring-1 ring-piedra-250"
+                      >
+                        Hacer portada
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPhotos((p) => p.filter((_, idx) => idx !== i))}
+                      aria-label={`Quitar la foto ${i + 1}`}
+                      className="absolute right-2 top-2 inline-flex size-8 items-center justify-center rounded-full bg-crema-050/90 text-error ring-1 ring-piedra-250"
+                    >
+                      <Trash2 className="size-4" />
+                    </button>
+                  </li>
+                ))}
+                {Array.from({ length: uploading }, (_, i) => (
+                  <li key={`subiendo-${i}`} className="flex aspect-[4/3] items-center justify-center rounded-ctl bg-arena-200">
+                    <Loader2 className="size-6 animate-spin text-grafito-600" aria-label="Subiendo foto" />
+                  </li>
+                ))}
+                {photos.length + uploading < MAX_PHOTOS && (
+                  <li>
+                    <label className="flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-ctl bg-crema-100 text-center text-[15px] font-semibold text-terracota-700 border-2 border-dashed border-piedra-250 hover:border-negro">
+                      <ImagePlus className="size-6" />
+                      Agregar fotos
+                      <span className="text-[13px] font-normal text-grafito-600">Puedes elegir varias</span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(e) => {
+                          onPhotos(e.target.files);
+                          e.target.value = "";
+                        }}
+                        className="sr-only"
+                      />
+                    </label>
+                  </li>
+                )}
+              </ul>
             </div>
-            <div data-campo="plano">
-              <PlanEditor
-                floors={floors}
-                onChange={setFloors}
-                onReset={() => setFloors(starterFloors())}
-                title={title}
-                focusRoomId={campo?.startsWith("espacio-") ? campo.slice("espacio-".length) : undefined}
-              />
-            </div>
+
+            {legacyPlan && (
+              <div className="rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8">
+                <Eyebrow>Plano de tu anuncio</Eyebrow>
+                <p className="mt-2 max-w-[62ch] text-[15px] text-grafito-700">
+                  Tu anuncio conserva el plano por espacios que armaste antes, con sus fotos, y se sigue
+                  mostrando en la ficha. Ya no se puede modificar.
+                </p>
+                <PlanExplorer floors={floors} context={title} dense className="mt-5" />
+              </div>
+            )}
           </div>
         )}
 
@@ -1286,7 +1364,7 @@ export function Publish() {
             <div className="rounded-card bg-crema-050 p-6 ring-1 ring-arena-200 sm:p-8">
               <div className="grid gap-6 md:grid-cols-[260px_1fr]">
                 <img
-                  src={photoUrl(cover, 600, 450)}
+                  src={photoUrl(photos[0] ?? "", 600, 450)}
                   alt=""
                   className="aspect-[4/3] w-full rounded-card object-cover"
                 />
@@ -1310,10 +1388,12 @@ export function Publish() {
                 </div>
               </div>
 
-              <div className="mt-10 border-t border-arena-200 pt-8">
-                <h4 className="head text-[22px]">El plano que van a recorrer.</h4>
-                <PlanExplorer floors={floors} context={title} dense className="mt-5" />
-              </div>
+              {legacyPlan && (
+                <div className="mt-10 border-t border-arena-200 pt-8">
+                  <h4 className="head text-[22px]">El plano que conserva tu anuncio.</h4>
+                  <PlanExplorer floors={floors} context={title} dense className="mt-5" />
+                </div>
+              )}
 
               <div className="mt-10 border-t border-arena-200 pt-8">
                 <h4 className="head text-[22px]">Las once condiciones, por escrito.</h4>

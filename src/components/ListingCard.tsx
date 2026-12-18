@@ -18,6 +18,21 @@ export function roomsLabel(l: Pick<Listing, "bedrooms">) {
   return l.bedrooms === 0 ? "1 ambiente" : `${l.bedrooms} hab`;
 }
 
+/** Insignia «Ficha completa»: el dueño llenó toda la información extra (ver lib/fichaCompleta). */
+export function CompleteBadge({ className }: { className?: string }) {
+  return (
+    <span
+      title="El dueño llenó toda la información extra: requisitos, cuota, cisterna, parqueos y área."
+      className={cx(
+        "inline-flex items-center gap-1 rounded-[3px] bg-exito-bg px-2 py-[3px] text-[13px] font-semibold leading-[18px] text-exito",
+        className,
+      )}
+    >
+      <span aria-hidden>✓</span> Ficha completa
+    </span>
+  );
+}
+
 export function spaceCount(l: Listing) {
   return l.floors.reduce((n, f) => n + f.rooms.length, 0);
 }
@@ -136,6 +151,7 @@ export function ListingCard({
               {listing.type} · {roomsLabel(listing)}
               {listing.area ? ` · ${m2(listing.area)}` : ""}
             </span>
+            {listing.complete && <CompleteBadge className="mt-1.5" />}
             <span className="sr-only">, {listing.title}</span>
           </Link>
           <div className="-mr-1.5 -mt-1 flex items-center gap-1">

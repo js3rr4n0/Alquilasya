@@ -2,7 +2,9 @@ import { z } from "zod";
 import { CONDITION_ORDER } from "../data/conditions";
 import { PROPERTY_TYPES } from "../data/property";
 import type { PropertyType } from "../data/types";
-import { rentMessage, rentOutOfRange } from "../lib/listingRules";
+import type { Floor } from "../data/types";
+import type { DurationKey } from "../lib/durations";
+import { MAX_PHOTOS, MIN_PHOTOS, rentMessage, rentOutOfRange } from "../lib/listingRules";
 
 /**
  * Validación de lo que llega desde el formulario de publicar. Sin acceso a la base:
@@ -67,6 +69,22 @@ const floor = z.object({
 
 const price = z.number().min(1).max(100000);
 
+const yesNo = z.boolean().optional();
+const extra = z.object({
+  requisitos: z
+    .object({ solvenciaPnc: yesNo, antecedentes: yesNo, constanciaSalarial: yesNo, fiador: yesNo })
+    .optional(),
+  cuota: z
+    .discriminatedUnion("tipo", [
+      z.object({ tipo: z.literal("incluida") }),
+      z.object({ tipo: z.literal("aparte"), monto: z.number().positive("Escribe el monto de la cuota").max(5000) }),
+      z.object({ tipo: z.literal("no_hay") }),
+    ])
+    .optional(),
+  cisterna: yesNo,
+  parqueos: z.number().int().min(0).max(20).optional(),
+});
+
 export const listingInput = z.object({
   title: text(80).min(3, "Ponle un nombre a la propiedad"),
   type: z.enum(PROPERTY_TYPES as [PropertyType, ...PropertyType[]]),
@@ -75,6 +93,10 @@ export const listingInput = z.object({
   lat: z.number().min(12.9).max(14.6),
   lng: z.number().min(-90.3).max(-87.5),
   cover: z.union([photo, z.literal("")]),
+  /** Fotos generales; la primera es la portada. Mínimo 4 en anuncios nuevos (ver finalizeListing). */
+  photos: z.array(photo).max(MAX_PHOTOS, `Puedes subir hasta ${MAX_PHOTOS} fotos`).default([]),
+  bedrooms: z.number().int().min(0).max(20),
+  bathrooms: z.number().min(0).max(20),
   // Ya no se pide en el formulario: si llega vacío, se arma con la descripción.
   summary: text(200).optional().default(""),
   description: text(3000),
@@ -105,7 +127,10 @@ export const listingInput = z.object({
     )
     .length(CONDITION_ORDER.length, "Responde las once condiciones"),
   rules: z.array(text(200).min(1)).max(20),
-  floors: z.array(floor).min(1).max(4),
+  // El plano ya no se crea ni se modifica: el servidor ignora lo que llegue y
+  // conserva el del anuncio guardado (si lo tenía). Se acepta para no romper envíos viejos.
+  floors: z.array(floor).max(4).optional(),
+  extra: extra.optional(),
   availableFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   plan: z.enum(["gratis", "7d", "30d"]).default("gratis"),
   contact: z.object({
@@ -117,3 +142,36 @@ export const listingInput = z.object({
 
 export type ListingInput = z.infer<typeof listingInput>;
 
+
+
+/* ——— Reglas que dependen del anuncio guardado (al editar) ——— */
+
+const hasPlan = (floors: { rooms: unknown[] }[] | undefined) => Boolean(floors?.some((f) => f.rooms.length > 0));
+
+/** Lo guardado de un anuncio que importa al editarlo. */
+export type Previous = {
+  floors?: Floor[];
+  cover?: string;
+  prices?: Partial<Record<DurationKey, number>>;
+};
+
+/**
+ * Aplica lo que no se puede validar solo con Zod porque depende de si el anuncio es
+ * nuevo o ya existía:
+ * - El plano: nunca se crea ni se cambia. Un anuncio que ya lo tenía lo conserva tal cual.
+ * - Las fotos: mínimo 4 en anuncios sin plano. Los que ya tenían plano llevan sus fotos
+ *   dentro de cada espacio y no se les exige.
+ */
+export function finalizeListing(input: ListingInput, previous: Previous | null) {
+  const floors: Floor[] = previous?.floors && hasPlan(previous.floors) ? previous.floors : [];
+  const legacyPlan = hasPlan(floors);
+  const photos = [...new Set(input.photos)];
+  if (!legacyPlan && photos.length < MIN_PHOTOS) {
+    throw new InputError(
+      `Sube al menos ${MIN_PHOTOS} fotos de la propiedad (llevas ${photos.length}).`,
+    );
+  }
+  // La portada es la primera foto; sin galería (anuncios viejos), la que ya tenía.
+  const cover = photos[0] ?? (input.cover || previous?.cover || "");
+  return { floors, photos, cover };
+}

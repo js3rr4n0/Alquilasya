@@ -105,7 +105,17 @@ export type Listing = {
   includes: Included[];
   conditions: Condition[];
   rules: string[];
+  /**
+   * Plano por espacios. Solo lo tienen los anuncios publicados antes de que se quitara
+   * del formulario: se conserva y se muestra, pero ya no se puede crear ni modificar.
+   */
   floors: Floor[];
+  /** Fotos generales del anuncio; la primera es la portada. */
+  photos?: string[];
+  /** Información extra opcional (cuenta para la insignia «Ficha completa»). */
+  extra?: ListingExtra;
+  /** Ganó la insignia «Ficha completa» (se calcula, nunca se escribe a mano). */
+  complete?: boolean;
   ownerId: string;
   verified: { identity: boolean; deed: boolean; visit?: string };
   rating: { score: number; count: number; fidelity: number };
@@ -155,6 +165,19 @@ export type ListingReview = {
   issues: { reason: string; step: FixStep; field: string; where: string }[];
 };
 
+/** Requisitos que pide el dueño a quien alquila. */
+export type RequisitoKey = "solvenciaPnc" | "antecedentes" | "constanciaSalarial" | "fiador";
+
+/** Cuota de vigilancia o mantenimiento de la colonia. */
+export type Cuota = { tipo: "incluida" } | { tipo: "aparte"; monto: number } | { tipo: "no_hay" };
+
+export type ListingExtra = {
+  requisitos?: Partial<Record<RequisitoKey, boolean>>;
+  cuota?: Cuota;
+  cisterna?: boolean;
+  parqueos?: number;
+};
+
 export type ListingStatus = "pendiente" | "publicada" | "rechazada" | "pausada";
 
 export type Person = {
@@ -190,7 +213,7 @@ export type ListingSummary = Pick<
   | "conditions"
   | "publishedAt"
 > &
-  Partial<Pick<Listing, "promoted" | "isNew">>;
+  Partial<Pick<Listing, "promoted" | "isNew" | "complete">>;
 
 /** Un punto del mapa de resultados. `prices` solo trae el plazo buscado. */
 export type MapPoint = Pick<Listing, "id" | "title" | "lat" | "lng" | "prices">;

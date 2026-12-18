@@ -6,7 +6,8 @@ import { locateIssues, reviewListing } from "./moderation";
 import { FOUNDER_UNTIL } from "@/lib/founder";
 import { approx } from "@/lib/approx";
 import { summaryFrom } from "@/lib/summary";
-import { InputError, listingInput, type ListingInput } from "./listingInput";
+import { fichaCompleta } from "@/lib/fichaCompleta";
+import { finalizeListing, InputError, listingInput, type ListingInput } from "./listingInput";
 
 export { InputError, listingInput, type ListingInput };
 
@@ -44,6 +45,9 @@ function toListing(row: ListingRow): Listing {
     contactName: row.contact_name,
     publishedAt: day(row.published_at ?? row.created_at),
     promoted: row.promoted || undefined,
+    // Anuncios viejos sin galería ni área: sin insignia, nada que inventar.
+    complete: fichaCompleta(row.data.extra, row.data.area) || undefined,
+    floors: row.data.floors ?? [],
   };
 }
 
@@ -55,7 +59,7 @@ export async function listPublishedIn(place: { districtId?: number; department?:
       WHERE status = 'publicada'
         AND ($1::int IS NULL OR district_id = $1)
         AND ($2::text IS NULL OR region = $2)
-      ORDER BY (featured_until > now()) IS TRUE DESC, published_at DESC NULLS LAST
+      ORDER BY (featured_until > now()) IS TRUE DESC, complete DESC, published_at DESC NULLS LAST
       LIMIT 60`,
     [place.districtId ?? null, place.department ?? null],
   );
@@ -137,9 +141,15 @@ function reviewFor(reason: string, data: Listing): NonNullable<Listing["review"]
 
 type Place = { district: string; municipality: string; department: string };
 
-/** Valida el distrito y arma la ficha y las columnas a partir del formulario. */
-async function prepare(input: ListingInput) {
-  const { contact, plan, districtId, ...fields } = input;
+/**
+ * Valida el distrito y arma la ficha y las columnas a partir del formulario.
+ * `previous` es la ficha guardada al editar (null si es un anuncio nuevo): de ahí
+ * salen el plano y los plazos cortos que un anuncio viejo conserva.
+ */
+async function prepare(input: ListingInput, previous: Listing | null) {
+  const { contact, plan, districtId, floors: _ignored, ...fields } = input;
+  void _ignored;
+  const { floors, photos, cover } = finalizeListing(input, previous);
   const places = await query<Place>(
     `SELECT d.name AS district, m.name AS municipality, p.name AS department
        FROM districts d
@@ -151,9 +161,7 @@ async function prepare(input: ListingInput) {
   const place = places[0];
   if (!place) throw new InputError("Elige el distrito donde está la propiedad.");
 
-  const rooms = fields.floors.flatMap((f) => f.rooms);
-  const bedrooms = rooms.filter((r) => r.type === "dormitorio").length;
-  const bathrooms = Math.max(1, rooms.filter((r) => r.type === "bano").length);
+  const { bedrooms, bathrooms } = fields;
   // El área la declara el dueño (opcional). Nunca se inventa: sin dato, queda vacía.
   const area = input.area && input.area > 0 ? Math.round(input.area * 10) / 10 : null;
 
@@ -172,6 +180,9 @@ async function prepare(input: ListingInput) {
     districtId,
     colonia: fields.colonia || undefined,
     conditions: fields.conditions as Listing["conditions"],
+    floors,
+    photos,
+    cover,
     bedrooms,
     bathrooms,
     area,
@@ -206,11 +217,12 @@ async function prepare(input: ListingInput) {
   ];
   // Filtro automático sobre todo lo que escribió la persona (no sobre el contacto).
   const review = reviewListing({ title: fields.title, text: fields, priceMonth: fields.prices.mes ?? null });
-  return { data, columns, place, title: fields.title, review };
+  const complete = fichaCompleta(data.extra, area);
+  return { data, columns, place, title: fields.title, review, complete };
 }
 
 export async function createListing(input: ListingInput, owner: { id: string; email: string }) {
-  const { data, columns, place, title, review } = await prepare(input);
+  const { data, columns, place, title, review, complete } = await prepare(input, null);
   columns[11] ??= owner.email;
   // Sin aprobación manual: lo limpio se publica ya; lo dudoso queda en revisión con su motivo.
   const status: ListingStatus = review.ok ? "publicada" : "pendiente";
@@ -223,12 +235,12 @@ export async function createListing(input: ListingInput, owner: { id: string; em
       `INSERT INTO listings
          (id, title, type, zone, region, bedrooms, bathrooms, area, price_month, deposit,
           contact_name, contact_whatsapp, contact_email, plan, district_id, lat, lng, data, user_id,
-          status, review_reason, published_at)
+          status, review_reason, published_at, complete)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19,
-               $20, $21, CASE WHEN $20 = 'publicada' THEN now() END)
+               $20, $21, CASE WHEN $20 = 'publicada' THEN now() END, $22)
        ON CONFLICT (id) DO NOTHING
        RETURNING id`,
-      [id, ...columns, JSON.stringify({ ...data, id }), owner.id, status, reason],
+      [id, ...columns, JSON.stringify({ ...data, id }), owner.id, status, reason, complete],
     );
     if (rows[0]) {
       if (!review.ok) await flaggedNotice(owner.email, title, rows[0].id, review.reasons);
@@ -249,7 +261,12 @@ export async function updateListing(
   input: ListingInput,
   editor: { id: string; email: string; admin?: boolean },
 ) {
-  const { data, columns, review } = await prepare(input);
+  const [stored] = await query<{ data: Listing }>(
+    "SELECT data FROM listings WHERE id = $1 AND (user_id = $2 OR $3)",
+    [id, editor.id, Boolean(editor.admin)],
+  );
+  if (!stored) return null;
+  const { data, columns, review, complete } = await prepare(input, stored.data);
   const clean = review.ok || Boolean(editor.admin);
   const reason = clean ? null : review.reasons.join(" · ");
   const rows = await query<{ id: string; status: ListingStatus; review_reason: string | null; owner_email: string | null }>(
@@ -257,7 +274,7 @@ export async function updateListing(
         title = $2, type = $3, zone = $4, region = $5, bedrooms = $6, bathrooms = $7, area = $8,
         price_month = $9, deposit = $10, contact_name = $11, contact_whatsapp = $12,
         contact_email = $13, plan = $14, district_id = $15, lat = $16, lng = $17,
-        data = $18::jsonb,
+        data = $18::jsonb, complete = $23,
         status = CASE
                    WHEN status = 'rechazada' THEN 'pendiente'
                    -- Oculto por reportes: solo el admin lo vuelve a publicar.
@@ -274,7 +291,7 @@ export async function updateListing(
       WHERE id = $1 AND (user_id = $19 OR $20)
       RETURNING id, status, review_reason, (SELECT email FROM users WHERE id = listings.user_id) AS owner_email`,
     // El admin puede corregir cualquier anuncio; el dueño sigue siendo el mismo.
-    [id, ...columns, JSON.stringify({ ...data, id }), editor.id, Boolean(editor.admin), clean, reason],
+    [id, ...columns, JSON.stringify({ ...data, id }), editor.id, Boolean(editor.admin), clean, reason, complete],
   );
   const row = rows[0];
   if (row && !clean && row.status === "pendiente" && row.owner_email) {

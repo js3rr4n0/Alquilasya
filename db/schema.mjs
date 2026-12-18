@@ -8,7 +8,7 @@
 import { DEPARTMENTS, DISTRICTS, MUNICIPALITIES } from "./geo.mjs";
 
 /** Súbelo al cambiar el esquema: el servidor vuelve a aplicarlo una vez. */
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 const q = (value) => `'${String(value).replace(/'/g, "''")}'`;
 const rows = (list, each) => list.map((item) => `(${each(item).join(", ")})`).join(",\n    ");
@@ -285,6 +285,10 @@ export const SCHEMA = [
   // Revertir: UPDATE listings SET area = 0 WHERE area IS NULL; ALTER TABLE listings ALTER COLUMN area SET NOT NULL;
   `ALTER TABLE listings ALTER COLUMN area DROP NOT NULL`,
   `ALTER TABLE listings ALTER COLUMN area DROP DEFAULT`,
+
+  // v15: insignia «Ficha completa», calculada al guardar; sirve para ordenar /explorar.
+  // Revertir: ALTER TABLE listings DROP COLUMN complete;
+  `ALTER TABLE listings ADD COLUMN IF NOT EXISTS complete BOOLEAN NOT NULL DEFAULT false`,
 
   `INSERT INTO schema_meta (id, version) VALUES (true, ${SCHEMA_VERSION})
    ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version`,

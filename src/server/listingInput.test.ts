@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { fichaCompleta, fichaFaltantes } from "../lib/fichaCompleta";
 import { pricePerM2, unusualPricePerM2 } from "../lib/listingRules";
-import { newListing } from "./__fixtures__/listing";
-import { listingInput } from "./listingInput";
+import { legacyFloors, newListing, photos } from "./__fixtures__/listing";
+import { finalizeListing, listingInput } from "./listingInput";
 
 const errors = (r: ReturnType<typeof listingInput.safeParse>) =>
   r.success ? [] : r.error.issues.map((i) => i.message);
@@ -52,5 +53,62 @@ describe("1 · área opcional y renta mensual", () => {
 
   it("acepta el tipo Habitación", () => {
     assert.ok(listingInput.safeParse(newListing({ type: "Habitación" })).success);
+  });
+});
+
+describe("2 · fotos obligatorias y fin del plano", () => {
+  const parse = (over: Record<string, unknown> = {}) => listingInput.parse(newListing(over));
+
+  it("un anuncio nuevo necesita al menos 4 fotos", () => {
+    assert.throws(() => finalizeListing(parse({ photos: photos(3) }), null), /al menos 4 fotos de la propiedad \(llevas 3\)/);
+    assert.doesNotThrow(() => finalizeListing(parse({ photos: photos(4) }), null));
+  });
+
+  it("la primera foto es la portada", () => {
+    const out = finalizeListing(parse({ photos: photos(5) }), null);
+    assert.equal(out.cover, photos(5)[0]);
+  });
+
+  it("un anuncio nuevo no puede crear plano aunque lo envíe", () => {
+    const out = finalizeListing(parse({ floors: legacyFloors }), null);
+    assert.deepEqual(out.floors, []);
+  });
+
+  it("un anuncio viejo con plano lo conserva al editarse, sin exigirle 4 fotos", () => {
+    const previous = { floors: legacyFloors, cover: `${photos(1)[0]}` };
+    const out = finalizeListing(parse({ photos: [] }), previous);
+    assert.deepEqual(out.floors, legacyFloors);
+    assert.equal(out.cover, previous.cover);
+  });
+
+  it("al editar un anuncio viejo no se le puede cambiar el plano", () => {
+    const changed = [{ ...legacyFloors[0], rooms: [{ ...legacyFloors[0].rooms[0], id: "nuevo", name: "Cuarto nuevo" }] }];
+    const out = finalizeListing(parse({ photos: [], floors: changed }), { floors: legacyFloors });
+    assert.deepEqual(out.floors, legacyFloors);
+  });
+});
+
+describe("2 · insignia «Ficha completa»", () => {
+  const full = {
+    requisitos: { solvenciaPnc: true, antecedentes: false, constanciaSalarial: true, fiador: false },
+    cuota: { tipo: "aparte" as const, monto: 25 },
+    cisterna: true,
+    parqueos: 1,
+  };
+  it("se gana con requisitos, cuota, cisterna, parqueos y área", () => {
+    assert.equal(fichaCompleta(full, 80), true);
+  });
+  it("«No» también cuenta como respuesta", () => {
+    assert.equal(fichaCompleta({ ...full, cisterna: false, parqueos: 0 }, 80), true);
+  });
+  it("sin área no se gana", () => {
+    assert.equal(fichaCompleta(full, null), false);
+    assert.deepEqual(fichaFaltantes(full, null), ["el área en m²"]);
+  });
+  it("con un requisito sin responder no se gana", () => {
+    assert.equal(fichaCompleta({ ...full, requisitos: { ...full.requisitos, fiador: undefined } }, 80), false);
+  });
+  it("un anuncio viejo sin información extra no la tiene", () => {
+    assert.equal(fichaCompleta(undefined, 120), false);
   });
 });

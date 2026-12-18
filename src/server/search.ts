@@ -97,6 +97,7 @@ type SummaryRow = {
   conditions: ListingSummary["conditions"];
   published: string;
   promoted: boolean;
+  complete: boolean;
   total: string;
 };
 
@@ -104,18 +105,19 @@ export async function searchListings(p: SearchParams) {
   const w = where(p);
   const order =
     p.orden === "menor"
-      ? `${w.price} ASC NULLS LAST, l.published_at DESC`
+      ? `${w.price} ASC NULLS LAST, l.complete DESC, l.published_at DESC`
       : p.orden === "mayor"
-        ? `${w.price} DESC NULLS LAST, l.published_at DESC`
-        : // Los destacados pagados van primero; entre ellos y entre el resto, lo más reciente.
-          "(l.featured_until > now()) IS TRUE DESC, l.published_at DESC NULLS LAST, l.created_at DESC";
+        ? `${w.price} DESC NULLS LAST, l.complete DESC, l.published_at DESC`
+        : // Los destacados pagados van primero; después, «Ficha completa» como criterio
+          // secundario (los filtros siempre mandan); y luego lo más reciente.
+          "(l.featured_until > now()) IS TRUE DESC, l.complete DESC, l.published_at DESC NULLS LAST, l.created_at DESC";
   const offset = (p.pagina - 1) * p.limite;
 
   const rows = await query<SummaryRow>(
     `SELECT l.id, l.title, l.type, l.zone, l.region, l.bedrooms, l.bathrooms, l.area, l.lat, l.lng,
             l.data->>'cover' AS cover, l.data->'prices' AS prices, l.data->'conditions' AS conditions,
             COALESCE(l.published_at, l.created_at) AS published,
-            (l.featured_until > now()) IS TRUE AS promoted,
+            (l.featured_until > now()) IS TRUE AS promoted, l.complete,
             count(*) OVER () AS total
        FROM listings l
       WHERE ${w.sql}
@@ -141,6 +143,7 @@ export async function searchListings(p: SearchParams) {
     conditions: r.conditions ?? [],
     publishedAt: new Date(r.published).toISOString().slice(0, 10),
     promoted: r.promoted || undefined,
+    complete: r.complete || undefined,
   }));
   let total = Number(rows[0]?.total ?? 0);
   // Una página más allá del final no trae filas ni total: se cuenta aparte.

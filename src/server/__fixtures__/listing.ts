@@ -16,12 +16,25 @@ export function newListing(over: Record<string, unknown> = {}) {
     description: "Casa fresca y tranquila.",
     prices: { mes: 450 },
     deposit: 450,
+    bedrooms: 2,
+    bathrooms: 1,
+    photos: photos(4),
     includes: [],
     conditions: CONDITION_ORDER.map((key) => ({ key, status: "no", value: "No" })),
     rules: [],
-    floors: [{ id: "pb", name: "Planta", width: 10, height: 8, rooms: [{ id: "s1", type: "sala", name: "Sala", x: 0, y: 0, w: 4, h: 4, photos: [] }] }],
     availableFrom: "2027-01-01",
     contact: { name: "Marta", whatsapp: "7123 4567", email: "" },
     ...over,
   };
 }
+
+/** Plano de un anuncio publicado antes de que se quitara del formulario. */
+export const legacyFloors = [
+  {
+    id: "pb",
+    name: "Planta",
+    width: 10,
+    height: 8,
+    rooms: [{ id: "s1", type: "sala" as const, name: "Sala", x: 0, y: 0, w: 4, h: 4, photos: [`${BLOB}-sala.jpg`] }],
+  },
+];

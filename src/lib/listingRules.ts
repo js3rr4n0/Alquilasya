@@ -17,6 +17,10 @@ export const MONTHLY_DURATIONS: DurationKey[] = ["mes", "seis", "anio"];
  */
 export const RETIRED_DURATIONS: DurationKey[] = ["dia", "semana"];
 
+/** Fotos mínimas para publicar un anuncio nuevo, y máximas por anuncio. */
+export const MIN_PHOTOS = 4;
+export const MAX_PHOTOS = 24;
+
 /** Precio por m² al mes a partir del cual el formulario pide revisar (no bloquea). */
 export const PRICE_PER_M2_WARNING = 40;
 
