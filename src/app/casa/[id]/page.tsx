@@ -4,6 +4,7 @@ import { cache } from "react";
 import { JsonLd } from "@/components/JsonLd";
 import type { Listing } from "@/data/types";
 import { hasDatabase } from "@/lib/db";
+import { money } from "@/lib/format";
 import { photoUrl } from "@/lib/photos";
 import { abs } from "@/lib/site";
 import { currentUser } from "@/server/auth";
@@ -35,11 +36,11 @@ const TYPE: Record<string, string> = {
 };
 
 function priceLine(l: Listing) {
-  if (l.prices.mes) return `$${l.prices.mes} al mes`;
-  if (l.prices.semana) return `$${l.prices.semana} por semana`;
-  if (l.prices.dia) return `$${l.prices.dia} por día`;
+  if (l.prices.mes) return `${money(l.prices.mes)} al mes`;
+  if (l.prices.semana) return `${money(l.prices.semana)} por semana`;
+  if (l.prices.dia) return `${money(l.prices.dia)} por día`;
   const other = l.prices.seis ?? l.prices.anio;
-  return other ? `$${other} al mes` : "";
+  return other ? `${money(other)} al mes` : "";
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {

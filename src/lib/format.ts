@@ -11,7 +11,13 @@ export function num(n: number, decimals = 0): string {
   return sign + (dec ? `${grouped},${dec}` : grouped);
 }
 
-export const money = (n: number, decimals = 0) => `$${num(n, decimals)}`;
+/** Dinero en dólares como se lee en El Salvador: $2,478 · $15,000 · $12.50 */
+export function money(n: number, decimals = 0): string {
+  const sign = n < 0 ? "−" : "";
+  const [int, dec] = Math.abs(n).toFixed(decimals).split(".");
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}$${dec ? `${grouped}.${dec}` : grouped}`;
+}
 
 /** 4 → "4", 4.5 → "4,5", 4.25 → "4,25" */
 export function dec(n: number, max = 2): string {
